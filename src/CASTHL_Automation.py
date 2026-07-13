@@ -17,53 +17,111 @@ import os
 import pandas as pd
 import logging
 import configparser
-def get_all_repo_metadata(org_name, access_token, output_file_path, log_file_path):
+import datetime
+import json
+import requests
+import pandas as pd
+
+
+def get_all_repo_metadata(excel_path, org_name, access_token, output_file_path, log_file_path):
     start_time = datetime.datetime.now()
     log_messages = []
 
     try:
-        # Initialize an empty list to store all repositories
+        # Read Excel
+        df = pd.read_csv(excel_path)
+
+        # Ensure required columns exist
+        required_columns = ["repo_name", "default_branch"]
+        for col in required_columns:
+            if col not in df.columns:
+                raise Exception(f"Column '{col}' not found in Excel.")
+
+        # Create a dictionary:
+        # {repo_name: default_branch}
+        excel_repo_map = dict(
+            zip(
+                df["repo_name"].astype(str).str.strip(),
+                df["default_branch"].astype(str).str.strip(),
+            )
+        )
+
         all_repos = []
 
-        # Fetch repositories from GitHub API with pagination
         headers = {
             "Authorization": f"Bearer {access_token}",
             "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28"
+            "X-GitHub-Api-Version": "2022-11-28",
         }
+
         page_number = 1
+
         while True:
-            repo_url = f"https://api.github.com/orgs/{org_name}/repos?per_page=200&page={page_number}"
+            repo_url = (
+                f"https://api.github.com/orgs/{org_name}/repos"
+                f"?per_page=200&page={page_number}"
+            )
+
             response = requests.get(repo_url, headers=headers)
-            response.raise_for_status()  # Raise an exception for 4xx or 5xx status codes
-            # print (response.raise_for_status)
+            response.raise_for_status()
+
             repos = response.json()
-            if not repos:  # No more repositories on this page
+
+            if not repos:
                 break
+
+            # Update default branch if repo exists in Excel
+            for repo in repos:
+                repo_name = repo.get("name", "").strip()
+
+                if repo_name in excel_repo_map:
+                    old_branch = repo.get("default_branch")
+                    new_branch = excel_repo_map[repo_name]
+
+                    repo["default_branch"] = new_branch
+
+                    print(
+                        f"Updated '{repo_name}': "
+                        f"{old_branch} -> {new_branch}"
+                    )
+
             all_repos.extend(repos)
             page_number += 1
 
-        # Save repository metadata to JSON file
+        # Save updated metadata
         with open(output_file_path, "w") as json_file:
             json.dump(all_repos, json_file, indent=4)
 
-        log_messages.append(f"Metadata for all repositories in organization {org_name} downloaded successfully.")
-        print(f"Metadata for all repositories in organization {org_name} downloaded successfully.")
+        log_messages.append(
+            f"Metadata for all repositories in organization '{org_name}' downloaded successfully."
+        )
+
+        print(
+            f"Metadata for all repositories in organization '{org_name}' downloaded successfully."
+        )
+
     except requests.exceptions.RequestException as e:
         log_messages.append(f"Error: {str(e)}")
-        if e.response.status_code==401:
-            print('Bad credentials! Please check your "github_token" in config.properties file.')
-        elif e.response.status_code==404:
-            print('Bad Organization Name! Please check your "github_org_name" in config.properties file.')
+
+        if e.response is not None:
+            if e.response.status_code == 401:
+                print('Bad credentials! Please check your "github_token".')
+            elif e.response.status_code == 404:
+                print('Bad Organization Name! Please check your "github_org_name".')
+            else:
+                print(e)
         else:
             print(e)
+
+        exit(0)
+
+    except Exception as e:
+        print(e)
         exit(0)
 
     end_time = datetime.datetime.now()
     total_time = end_time - start_time
 
-
-    # Log the start and end time, along with total time taken
     with open(log_file_path, "a") as log_file:
         log_file.write(f"Start Time: {start_time}\n")
         log_file.write(f"End Time: {end_time}\n")
@@ -953,6 +1011,7 @@ def main():
         highlight_company_id=config.get('HIGHLIGHT-ONBOARDING','highlight_company_id')
         highlight_token=config.get('HIGHLIGHT-ONBOARDING','highlight_token')
         highlight_application_mapping=config.get('HIGHLIGHT-ONBOARDING','highlight_application_mapping')
+        csv=config.get('Directories','csv')
         # Check if the 'Source Dir' folder exists, if not, create it
         if not os.path.exists(src_dir):
             os.makedirs(src_dir)
@@ -993,19 +1052,19 @@ def main():
                 continue
 
             output_type = int(choice)
-            main_operations(output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping)
+            main_operations(csv,output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping)
 
             # Ask user if they want to continue
             continue_option = input("Do you want to run another query? (yes/no): ")
             if continue_option.lower() != 'yes':
                 exit(0)
 
-def main_operations(output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping):
+def main_operations(csv,output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping):
     if output_type == 1:
         output_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Metadata.json")
         log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
         output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
-        get_all_repo_metadata(org_name, token, output_file_path, log_file_path)
+        get_all_repo_metadata(csv,org_name, token, output_file_path, log_file_path)
         json_to_csv(output_file_path, output_csv_file_path)
         modify_archive_urls(output_csv_file_path)
         add_new_columns_to_csv(output_csv_file_path)
@@ -1158,7 +1217,7 @@ def main_operations(output_type, current_datetime, org_name, token, config_dir, 
         log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
         output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
         mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
-        get_all_repo_metadata(org_name, token, output_file_path, log_file_path)
+        get_all_repo_metadata(csv,org_name, token, output_file_path, log_file_path)
         json_to_csv(output_file_path, output_csv_file_path)
         modify_archive_urls(output_csv_file_path)
         add_new_columns_to_csv(output_csv_file_path)
