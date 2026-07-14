@@ -29,10 +29,10 @@ def get_all_repo_metadata(excel_path, org_name, access_token, output_file_path, 
 
     try:
         # Read Excel
-        df = pd.read_csv(excel_path)
+        df = pd.read_excel(excel_path)
 
         # Ensure required columns exist
-        required_columns = ["repo_name", "default_branch"]
+        required_columns = ["Repository", "default_branch"]
         for col in required_columns:
             if col not in df.columns:
                 raise Exception(f"Column '{col}' not found in Excel.")
@@ -41,7 +41,7 @@ def get_all_repo_metadata(excel_path, org_name, access_token, output_file_path, 
         # {repo_name: default_branch}
         excel_repo_map = dict(
             zip(
-                df["repo_name"].astype(str).str.strip(),
+                df["Repository"].astype(str).str.strip(),
                 df["default_branch"].astype(str).str.strip(),
             )
         )
@@ -1064,7 +1064,7 @@ def main_operations(csv,output_type, current_datetime, org_name, token, config_d
         output_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Metadata.json")
         log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
         output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
-        get_all_repo_metadata(csv,org_name, token, output_file_path, log_file_path)
+        get_all_repo_metadata(App_Repo_Mapping,org_name, token, output_file_path, log_file_path)
         json_to_csv(output_file_path, output_csv_file_path)
         modify_archive_urls(output_csv_file_path)
         add_new_columns_to_csv(output_csv_file_path)
@@ -1217,7 +1217,7 @@ def main_operations(csv,output_type, current_datetime, org_name, token, config_d
         log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
         output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
         mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
-        get_all_repo_metadata(csv,org_name, token, output_file_path, log_file_path)
+        get_all_repo_metadata(App_Repo_Mapping,org_name, token, output_file_path, log_file_path)
         json_to_csv(output_file_path, output_csv_file_path)
         modify_archive_urls(output_csv_file_path)
         add_new_columns_to_csv(output_csv_file_path)
