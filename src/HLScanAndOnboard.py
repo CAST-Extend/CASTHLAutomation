@@ -284,7 +284,7 @@ def main(APPLICATIONS_FILE_PATH):
         RESULTS = properties.get('RESULTS')
         Keyword_Scan = properties.get('Keyword_Scan')
         APPLICATIONS_FILE_PATH = APPLICATIONS_FILE_PATH
-
+        MAX_BATCHES = int(properties.get('MAX_BATCHES'))
         datetime_now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         # Set up logging
         log_file = os.path.join(LOG_FOLDER, f"script_log_{datetime_now}.log")

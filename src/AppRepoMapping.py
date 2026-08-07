@@ -103,8 +103,14 @@ from pathlib import Path
 import pandas as pd
 import shutil
 
-def delete_apps_folders_nas(mapping_sheet, output_folder, logger):
+def delete_apps_folders_nas(mainframe, mapping_sheet, output_folder, logger):
     try:
+        # Read exclusion sheet
+        exclusion_df = pd.read_excel(
+            mainframe,
+            sheet_name="MAINFRAME_EXCLUSIONS"
+        )
+
         # Read mapping sheet
         mapping_df = pd.read_excel(mapping_sheet)
 
@@ -117,8 +123,18 @@ def delete_apps_folders_nas(mapping_sheet, output_folder, logger):
             .apply(clean_folder_name)
         )
 
+        # Applications from exclusion sheet
+        excluded_apps = set(
+            exclusion_df["Applications"]
+            .dropna()
+            .astype(str)
+            .str.strip()
+            .apply(clean_folder_name)
+        )
+
         # Applications in output folder
         output_path = Path(output_folder)
+
         output_apps = {
             folder.name
             for folder in output_path.iterdir()
@@ -126,25 +142,40 @@ def delete_apps_folders_nas(mapping_sheet, output_folder, logger):
         }
 
         # Compare
-        apps_to_delete = sorted(list(output_apps - mapping_apps))
+        # Delete only applications that:
+        # 1. Exist in output folder
+        # 2. Are NOT present in mapping sheet
+        # 3. Are NOT present in exclusion sheet
+        apps_to_delete = sorted(
+            output_apps - mapping_apps - excluded_apps
+        )
 
         if not apps_to_delete:
             print("No application folders to delete.")
             return
 
-        print("\nThe following application folders are not present in the mapping sheet:")
+        print(
+            "\nThe following application folders are not present "
+            "in the mapping sheet and are not excluded:"
+        )
+
         for app in apps_to_delete:
             print(f" - {app}")
 
-        choice = input("\nDo you want to delete these folders? (yes/no): ").strip().lower()
+        choice = input(
+            "\nDo you want to delete these folders? (yes/no): "
+        ).strip().lower()
 
         if choice == "yes":
             for app in apps_to_delete:
                 folder_path = output_path / app
+
                 shutil.rmtree(folder_path)
 
                 if logger:
-                    logger.info(f"Deleted application folder: {app}")
+                    logger.info(
+                        f"Deleted application folder: {app}"
+                    )
                 else:
                     print(f"Deleted: {app}")
 
@@ -155,7 +186,9 @@ def delete_apps_folders_nas(mapping_sheet, output_folder, logger):
 
     except Exception as e:
         if logger:
-            logger.exception(f"Error in delete_apps_folders_nas(): {e}")
+            logger.exception(
+                f"Error in delete_apps_folders_nas(): {e}"
+            )
         else:
             print(f"Error: {e}")
 

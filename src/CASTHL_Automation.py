@@ -916,11 +916,10 @@ def create_applications_hl(hl_url, logger, App_Repo_Mapping, token,highlight_com
             logger.exception(error_msg)
 
 
-
 def find_new_applications(app_list_file, mapping_file, logger=None):
     try:
         if logger:
-            logger.info("Starting applications comparison to find new applications in App-Repo-Mapping")
+            logger.info("Starting applications comparison to find new appliactiosn in App-Repo-Mapping")
             logger.info(f"Application list file: {app_list_file}")
             logger.info(f"Mapping file: {mapping_file}")
 
@@ -934,11 +933,10 @@ def find_new_applications(app_list_file, mapping_file, logger=None):
 
         if not required_cols_app.issubset(app_list_df.columns):
             raise ValueError(f"Application List file must contain columns: {required_cols_app}")
-
         if not required_cols_map.issubset(mapping_df.columns):
             raise ValueError(f"Mapping file must contain columns: {required_cols_map}")
 
-        # Step 3: Normalize data
+        # Step 3: Normalize data (lowercase + trim)
         app_list_df['Application Name'] = app_list_df['Application Name'].astype(str).str.strip()
         app_list_df['Application ClientRef'] = app_list_df['Application ClientRef'].astype(str).str.strip()
 
@@ -956,65 +954,26 @@ def find_new_applications(app_list_file, mapping_file, logger=None):
         )
 
         # Step 5: Identify new applications (not found in app list)
-        new_apps_df = merged_df[
-            merged_df['_merge'] == 'left_only'
-        ][['Application', 'Troux UUID']].copy()
-
-        # Create tracking sheet before cleaning
-        tracking_df = new_apps_df.copy()
-        tracking_df.rename(
-            columns={'Application': 'Original Application'},
-            inplace=True
+        new_apps_df = merged_df[merged_df['_merge'] == 'left_only'][['Application', 'Troux UUID']].copy()
+        new_apps_df['Application'] = new_apps_df['Application'].apply(
+            lambda x: clean_folder_name(str(x).strip())
         )
 
-        tracking_df['Cleaned Folder Name'] = tracking_df[
-            'Original Application'
-        ].apply(lambda x: clean_folder_name(str(x).strip()))
-
-        # Existing functionality (unchanged)
-        new_apps_df['Application'] = tracking_df['MVP Folder Name']
-
         if not new_apps_df.empty:
-            with pd.ExcelWriter(
-                mapping_file,
-                mode='a',
-                engine='openpyxl',
-                if_sheet_exists='replace'
-            ) as writer:
+            with pd.ExcelWriter(mapping_file, mode='a', engine='openpyxl', if_sheet_exists='replace') as writer:
+                new_apps_df.to_excel(writer, sheet_name='NewApplications', index=False)
 
-                # Existing output
-                new_apps_df.to_excel(
-                    writer,
-                    sheet_name='NewApplications',
-                    index=False
-                )
-
-                # New tracking sheet
-                tracking_df.to_excel(
-                    writer,
-                    sheet_name='ApplicationNameMapping',
-                    index=False
-                )
-
-            msg = (
-                f"Found {len(new_apps_df)} new/unmapped applications. "
-                f"Stored in 'NewApplications' sheet and "
-                f"'ApplicationNameMapping' sheet of {mapping_file}"
-            )
+            msg = f"Found {len(new_apps_df)} new/unmapped applications. Stored in 'NewApplications' sheet of {mapping_file}"
         else:
             msg = "No new/unmapped applications found."
 
         if logger:
             logger.info(msg)
-        else:
-            print(msg)
 
     except Exception as e:
         error_msg = f"Error in find_new_applications(): {e}"
         if logger:
             logger.exception(error_msg)
-        else:
-            print(error_msg)
 
 def get_hl_applications_path(config_dir):
     for file_name in os.listdir(config_dir):
@@ -1507,7 +1466,7 @@ def main_operations(mainframe_exclusion,output_type, current_datetime, org_name,
     elif output_type == 12:
         log_file = os.path.join(logs_dir, f"DeleteappsNAS{current_datetime}.log")
         logger = AppRepoMapping.setup_logger(log_file)
-        delete_apps_folders_nas(App_Repo_Mapping,src_dir_analyze,logger)
+        delete_apps_folders_nas(mainframe_exclusion,App_Repo_Mapping,src_dir_analyze,logger)
     elif output_type == 13:
         hl_applications_path=get_hl_applications_path(output_dir)
         mapping_df = pd.read_excel(App_Repo_Mapping)
