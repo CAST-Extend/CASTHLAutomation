@@ -6,7 +6,7 @@ import logging
 import csv
 from datetime import datetime
 import math
-
+file_lock = threading.Lock()
 # Mapping dictionary for return codes and their corresponding messages
 return_code_messages = {
     0: "Error Code-0 : Ok",
@@ -128,9 +128,37 @@ def calculate_execution_time(log_file_path):
         print(f"Error reading log file {log_file_path}: {str(e)}")
         logging.error(f"Error reading log file {log_file_path}: {str(e)}")
         return None
+def update_application_status(application_file, app_id, status):
+    with file_lock:
+        with open(application_file, 'r', newline='') as file:
+            rows = list(csv.reader(file, delimiter=';'))
 
-def process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan):
+        if not rows:
+            return
+
+        # Make sure header has Status column
+        if len(rows[0]) < 3:
+            rows[0].append('Status')
+
+        for row in rows[1:]:
+            if len(row) >= 2 and row[1].strip() == app_id:
+                if len(row) >= 3:
+                    row[2] = status
+                else:
+                    row.append(status)
+                break
+
+        with open(application_file, 'w', newline='') as file:
+            writer = csv.writer(file, delimiter=';')
+            writer.writerows(rows)
+def process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan,APPLICATIONS_FILE_PATH):
     try:
+        update_application_status(
+            APPLICATIONS_FILE_PATH,
+            app_id,
+            "In Progress"
+        )
+
         if os.path.exists(log_file):
             os.remove(log_file)
 
@@ -165,12 +193,23 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
                 logging.info(f'Analysed Application: {app_name}.\n')
                 print(f'Analysed Application: {app_name}.\n')
                 start_time, end_time, execution_time = calculate_execution_time(log_file)
+                update_application_status(
+                    APPLICATIONS_FILE_PATH,
+                    app_id,
+                    "Completed"
+                )
             else:
                 status = "Failed"
                 reason = return_code_messages.get(completed_process.returncode, f"Unknown return code: {completed_process.returncode}")
                 logging.error(f'Analysis for the Application: {app_name} is failed with the reason -> {reason}.\n')
                 print(f'Analysis for the Application: {app_name} is failed with the reason -> {reason}.\n')
                 start_time, end_time, execution_time = calculate_execution_time(log_file)
+
+                update_application_status(
+                    APPLICATIONS_FILE_PATH,
+                    app_id,
+                    "Error"
+                )
             # logging.info(f'Return code: {completed_process.returncode}')
         else:
             status = "Failed"
@@ -178,6 +217,11 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
             logging.error(f'Analysis for the Application: {app_name} is failed because source code not present.\n')
             print(f'Analysis for the Application: {app_name} is failed because source code not present.\n')
             start_time, end_time, execution_time = 'N/A', 'N/A', 'N/A'
+            update_application_status(
+                APPLICATIONS_FILE_PATH,
+                app_id,
+                "Source code not present"
+            )
 
     except subprocess.CalledProcessError as e:
         status = "Failed"
@@ -186,6 +230,11 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
         print(f'Error processing application: {app_name} - {reason}.\n')
         # logging.error('Application processing failed.')
         start_time, end_time, execution_time = calculate_execution_time(log_file)
+        update_application_status(
+            APPLICATIONS_FILE_PATH,
+            app_id,
+            "Error"
+        )
 
     # Write output data to CSV
     with open(output_csv_file, 'a', newline='') as csvfile:
@@ -197,7 +246,7 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
         writer = csv.writer(txtfile)
         writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time])
 
-def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan):
+def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH):
     thread_log_file = f"thread_{thread_id}_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.log"
     logging.basicConfig(filename=thread_log_file, level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
     logging.info(f'Thread {thread_id} started.')
@@ -208,13 +257,14 @@ def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, S
     for app_name, app_id in batch:
         #log_file = os.path.join(LOG_FOLDER, f'HLAutomation_{app_name}.log')
         log_file = os.path.join(RESULTS, rf'{app_name}\HLAutomation.log')
-        process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan)
+        process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan,APPLICATIONS_FILE_PATH)
 
     end_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     logging.info(f'Thread {thread_id} end time: {end_time}')
     logging.info(f'Thread {thread_id} finished.')
 
-def main():
+def main(APPLICATIONS_FILE_PATH):
+    print("enetr")
     try:
         # Read properties from the config file
         properties = read_properties_file(r'Config/config.properties')
@@ -233,9 +283,7 @@ def main():
         CONFIG = properties.get('config_dir')
         RESULTS = properties.get('RESULTS')
         Keyword_Scan = properties.get('Keyword_Scan')
-        APPLICATIONS_FILE_PATH = properties.get('highlight_application_mapping')
-        # BATCH_SIZE = int(properties.get('BATCH_SIZE', 1))  # Default batch size is 1
-        MAX_BATCHES = int(properties.get('MAX_BATCHES'))
+        APPLICATIONS_FILE_PATH = APPLICATIONS_FILE_PATH
 
         datetime_now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         # Set up logging
@@ -272,9 +320,40 @@ def main():
             writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes'])
 
         # Read applications from the file
-        with open(APPLICATIONS_FILE_PATH, 'r') as file:
-            applications = [line.strip().split(';') for line in file]
-            applications = applications[1:]
+            with open(APPLICATIONS_FILE_PATH, 'r', newline='') as file:
+                reader = csv.reader(file, delimiter=';')
+
+                rows = list(reader)
+
+                if not rows:
+                    raise ValueError("Application file is empty.")
+
+                header = rows[0]
+
+                # Add Status column if it doesn't exist
+                if len(header) < 3:
+                    header.append('Status')
+
+                applications = []
+
+                for row in rows[1:]:
+                    if len(row) < 2:
+                        continue
+
+                    app_name = row[0].strip()
+                    app_id = row[1].strip()
+
+                    status = row[2].strip().lower() if len(row) >= 3 else ""
+
+                    # Skip applications that are already completed
+                    if status == "completed":
+                        print(f"Skipping completed application: {app_name} ({app_id})")
+                        logging.info(
+                            f"Skipping completed application: {app_name} ({app_id})"
+                        )
+                        continue
+
+                    applications.append([app_name, app_id])
             # print(applications)
 
             duplicates = check_duplicate_app_ids(applications)
@@ -324,7 +403,7 @@ def main():
         # Process batches using multi-threading
         threads = []
         for i, batch in enumerate(batches, start=1):
-            thread = threading.Thread(target=process_batch, args=(batch, i, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan))
+            thread = threading.Thread(target=process_batch, args=(batch, i, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH))
             threads.append(thread)
 
         # Start threads
@@ -340,6 +419,7 @@ def main():
         logging.info(f'End Time: {end_time}')
 
     except Exception as e:
+        print(e)
         logging.error(f'{e}')
 
 if __name__ == "__main__":

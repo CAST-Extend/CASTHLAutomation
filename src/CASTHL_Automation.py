@@ -1,3 +1,4 @@
+import math
 import shutil
 import threading
 import json
@@ -12,7 +13,7 @@ import requests
 from openpyxl.styles import PatternFill, Font, Alignment
 from openpyxl import load_workbook
 from src.logger_manager import LoggerManager
-from src.AppRepoMapping import clean_folder_name
+from src.AppRepoMapping import clean_folder_name,delete_apps_folders_nas
 import os
 import pandas as pd
 import logging
@@ -524,10 +525,14 @@ def find_long_paths(parent_folder, max_length=260):
     except Exception as e:
         print(f"Error while executing find_long_paths() function: {e}")
 
-def create_app_txt(latest_hl_data, rescan_summary, app_logger, txt_output_path):
+
+def create_app_txt(latest_hl_data, rescan_summary, app_logger, txt_output_path, nas):
     """
     Compare Troux UUID from rescan summary with Application ClientRef from Highlight data.
-    If matched, write Application Name and Application ID to a text file.
+    If matched, write Application Name and Application ID to one or more text files.
+
+    Applications with NAS folder size > 12 GB are written to a separate file.
+    Remaining applications are split into 3 files.
 
     Output format:
     Application Name;Application ID
@@ -542,8 +547,12 @@ def create_app_txt(latest_hl_data, rescan_summary, app_logger, txt_output_path):
         rescan_df = pd.read_excel(rescan_summary, dtype=str)
 
         # Clean whitespace
-        hl_df["Application ClientRef"] = hl_df["Application ClientRef"].astype(str).str.strip()
-        rescan_df["Troux UUID"] = rescan_df["Troux UUID"].astype(str).str.strip()
+        hl_df["Application ClientRef"] = (
+            hl_df["Application ClientRef"].astype(str).str.strip()
+        )
+        rescan_df["Troux UUID"] = (
+            rescan_df["Troux UUID"].astype(str).str.strip()
+        )
 
         # Merge data
         merged_df = pd.merge(
@@ -556,33 +565,160 @@ def create_app_txt(latest_hl_data, rescan_summary, app_logger, txt_output_path):
 
         app_logger.info(f"Matched applications found: {len(merged_df)}")
 
-        # Prepare the output lines with header
+        # Prepare output lines
         output_lines = ["Application Name;Application ID"]
 
-        # Add application data only if matches exist
         if not merged_df.empty:
             output_lines.extend([
-                f"{row['Application Name']};{row['Application ID']}"
+                f"{clean_folder_name(str(row['Application Name']).strip())};{row['Application ID']}"
                 for _, row in merged_df.iterrows()
             ])
         else:
-            app_logger.info("No matching applications found. Only header will be written.")
+            app_logger.info(
+                "No matching applications found. Only header will be written."
+            )
 
         # Ensure output directory exists
         os.makedirs(os.path.dirname(txt_output_path), exist_ok=True)
 
-        # Write to txt file
-        with open(txt_output_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(output_lines))
+        # ---------------------------------------------------------
+        # Get application folder sizes from NAS
+        # ---------------------------------------------------------
+        from pathlib import Path
 
-        app_logger.info(f"Application list written to: {txt_output_path}")
+        nas = Path(nas)
+
+        output_apps = {}
+
+        for app_folder in nas.iterdir():
+            if app_folder.is_dir():
+
+                total_size = 0
+
+                # Get total size of everything inside the application folder
+                # including files inside nested folders
+                for item in app_folder.rglob("*"):
+                    if item.is_file():
+                        total_size += item.stat().st_size
+
+                size_gb = total_size / (1024 ** 3)
+
+                output_apps[app_folder.name] = size_gb
+
+                app_logger.info(
+                    f"NAS App: {app_folder.name} | Size: {size_gb:.2f} GB"
+                )
+
+        # ---------------------------------------------------------
+        # Compare Application Name with NAS folder name
+        # ---------------------------------------------------------
+
+        header = output_lines[0]
+        data = output_lines[1:]
+
+        large_apps = []
+        remaining_apps = []
+
+        for line in data:
+
+            # Application Name;Application ID
+            parts = line.split(";", 1)
+
+            if len(parts) != 2:
+                remaining_apps.append(line)
+                continue
+
+            app_name = parts[0].strip()
+
+            # Compare application name with NAS folder name
+            app_size = output_apps.get(app_name, 0)
+
+            app_logger.info(
+                f"Application: {app_name} | NAS Size: {app_size:.2f} GB"
+            )
+
+            # Apps greater than 12 GB
+            if app_size > 12:
+                large_apps.append(line)
+            else:
+                remaining_apps.append(line)
+
+        app_logger.info(
+            f"Applications > 12 GB: {len(large_apps)}"
+        )
+
+        app_logger.info(
+            f"Remaining applications: {len(remaining_apps)}"
+        )
+
+        output_dir = os.path.dirname(txt_output_path)
+
+        # ---------------------------------------------------------
+        # File 1 - Applications greater than 12 GB
+        # ---------------------------------------------------------
+
+        if large_apps:
+
+            large_apps_file = os.path.join(
+                output_dir,
+                "applications_more_than_12GB.txt"
+            )
+
+            with open(large_apps_file, "w", encoding="utf-8") as f:
+                f.write(header + "\n")
+                f.write("\n".join(large_apps))
+
+            app_logger.info(
+                f"Large application list written to: {large_apps_file}"
+            )
+
+        # ---------------------------------------------------------
+        # Remaining applications - Split into 3 files
+        # ---------------------------------------------------------
+
+        server_names = [
+            "vmpip-mxscncuv",
+            "vmpip-ke8aa97r",
+            "vmpip-msu955tq"
+        ]
+
+        if remaining_apps:
+
+            chunk_size = math.ceil(len(remaining_apps) / 3)
+
+            for i in range(3):
+
+                chunk = remaining_apps[
+                    i * chunk_size:(i + 1) * chunk_size
+                ]
+
+                if not chunk:
+                    continue
+
+                output_file = os.path.join(
+                    output_dir,
+                    f"applications_{server_names[i]}.txt"
+                )
+
+                with open(output_file, "w", encoding="utf-8") as f:
+                    f.write(header + "\n")
+                    f.write("\n".join(chunk))
+
+                app_logger.info(
+                    f"Application list written to: {output_file}"
+                )
+
         app_logger.info("=== Step Completed Successfully ===")
-
-        print(f"\nOutput TXT generated at: {txt_output_path}")
+        print("\nApplication TXT file(s) generated successfully.")
 
     except Exception as e:
-        app_logger.error(f"Error while creating app txt: {e}", exc_info=True)
+        app_logger.error(
+            f"Error while creating app txt: {e}",
+            exc_info=True
+        )
         print(f"Error while creating app txt: {e}")
+
+
 
 
 def fetch_and_save_applications(url, headers, output_path, logger,current_datetime):
@@ -784,7 +920,7 @@ def create_applications_hl(hl_url, logger, App_Repo_Mapping, token,highlight_com
 def find_new_applications(app_list_file, mapping_file, logger=None):
     try:
         if logger:
-            logger.info("Starting applications comparison to find new appliactiosn in App-Repo-Mapping")
+            logger.info("Starting applications comparison to find new applications in App-Repo-Mapping")
             logger.info(f"Application list file: {app_list_file}")
             logger.info(f"Mapping file: {mapping_file}")
 
@@ -798,10 +934,11 @@ def find_new_applications(app_list_file, mapping_file, logger=None):
 
         if not required_cols_app.issubset(app_list_df.columns):
             raise ValueError(f"Application List file must contain columns: {required_cols_app}")
+
         if not required_cols_map.issubset(mapping_df.columns):
             raise ValueError(f"Mapping file must contain columns: {required_cols_map}")
 
-        # Step 3: Normalize data (lowercase + trim)
+        # Step 3: Normalize data
         app_list_df['Application Name'] = app_list_df['Application Name'].astype(str).str.strip()
         app_list_df['Application ClientRef'] = app_list_df['Application ClientRef'].astype(str).str.strip()
 
@@ -819,27 +956,65 @@ def find_new_applications(app_list_file, mapping_file, logger=None):
         )
 
         # Step 5: Identify new applications (not found in app list)
-        new_apps_df = merged_df[merged_df['_merge'] == 'left_only'][['Application', 'Troux UUID']].copy()
-        new_apps_df['Application'] = new_apps_df['Application'].apply(
-            lambda x: clean_folder_name(str(x).strip())
+        new_apps_df = merged_df[
+            merged_df['_merge'] == 'left_only'
+        ][['Application', 'Troux UUID']].copy()
+
+        # Create tracking sheet before cleaning
+        tracking_df = new_apps_df.copy()
+        tracking_df.rename(
+            columns={'Application': 'Original Application'},
+            inplace=True
         )
 
-        if not new_apps_df.empty:
-            with pd.ExcelWriter(mapping_file, mode='a', engine='openpyxl', if_sheet_exists='replace') as writer:
-                new_apps_df.to_excel(writer, sheet_name='NewApplications', index=False)
+        tracking_df['Cleaned Folder Name'] = tracking_df[
+            'Original Application'
+        ].apply(lambda x: clean_folder_name(str(x).strip()))
 
-            msg = f"Found {len(new_apps_df)} new/unmapped applications. Stored in 'NewApplications' sheet of {mapping_file}"
+        # Existing functionality (unchanged)
+        new_apps_df['Application'] = tracking_df['MVP Folder Name']
+
+        if not new_apps_df.empty:
+            with pd.ExcelWriter(
+                mapping_file,
+                mode='a',
+                engine='openpyxl',
+                if_sheet_exists='replace'
+            ) as writer:
+
+                # Existing output
+                new_apps_df.to_excel(
+                    writer,
+                    sheet_name='NewApplications',
+                    index=False
+                )
+
+                # New tracking sheet
+                tracking_df.to_excel(
+                    writer,
+                    sheet_name='ApplicationNameMapping',
+                    index=False
+                )
+
+            msg = (
+                f"Found {len(new_apps_df)} new/unmapped applications. "
+                f"Stored in 'NewApplications' sheet and "
+                f"'ApplicationNameMapping' sheet of {mapping_file}"
+            )
         else:
             msg = "No new/unmapped applications found."
 
         if logger:
             logger.info(msg)
+        else:
+            print(msg)
 
     except Exception as e:
         error_msg = f"Error in find_new_applications(): {e}"
         if logger:
             logger.exception(error_msg)
-
+        else:
+            print(error_msg)
 
 def get_hl_applications_path(config_dir):
     for file_name in os.listdir(config_dir):
@@ -927,6 +1102,17 @@ def identify_to_be_deleted_apps(hl_applications_path,output_dir,logs_dir,App_Rep
         logging.exception("Error occurred during Identify_ToBeDeleted_Apps process")
         print(f" Error: {e}")
         return None, log_file
+
+
+def delet_hl_app(url, headers,logger,app_name):
+        logger.info("Fetching applications from HL Instance...")
+        response = requests.delete(url, headers=headers)
+        response.raise_for_status()
+        if response.status_code==204:
+            print("Application {} Deleted Successfully From HL".format(app_name))
+        else:
+            print("Unable to Delete Application {} From HL".format(app_name))
+
 def main():
     while True:
         current_datetime = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
@@ -953,6 +1139,7 @@ def main():
         highlight_company_id=config.get('HIGHLIGHT-ONBOARDING','highlight_company_id')
         highlight_token=config.get('HIGHLIGHT-ONBOARDING','highlight_token')
         highlight_application_mapping=config.get('HIGHLIGHT-ONBOARDING','highlight_application_mapping')
+        mainframe_exclusion=config.get('Directories', 'mainframe_exclusion')
         # Check if the 'Source Dir' folder exists, if not, create it
         if not os.path.exists(src_dir):
             os.makedirs(src_dir)
@@ -984,23 +1171,25 @@ def main():
             print("7. Unzip the downloaded source code")
             print("8. Create application folders and move repositories")
             print("9. Copy Mainframe folder from src to dest")
-            print("10. Prepare Application.txtt")
+            print("10. Prepare Application.txt")
             print("11. Trigger CAST Highlight onboarding for the source code")
-            choice = input("Enter your choice (1/2/3/4/5/6/7/8/9/10/11): ")
+            print("12. Delete Applications From NAS")
+            print("13. Delete Applicatipns From HL")
+            choice = input("Enter your choice (1/2/3/4/5/6/7/8/9/10/11/12/13): ")
 
-            if choice not in ['1', '2', '3', '4', '5', '6', '7', '8','9','10','11']:
-                print("Invalid choice. Please enter 1, 2, 3, 4, 5, 6, 7, 8,9,10,11")
+            if choice not in ['1', '2', '3', '4', '5', '6', '7', '8','9','10','11','12','13']:
+                print("Invalid choice. Please enter 1, 2, 3, 4, 5, 6, 7, 8,9,10,11,12,13")
                 continue
 
             output_type = int(choice)
-            main_operations(output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping)
+            main_operations(mainframe_exclusion,output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping)
 
             # Ask user if they want to continue
             continue_option = input("Do you want to run another query? (yes/no): ")
             if continue_option.lower() != 'yes':
                 exit(0)
 
-def main_operations(output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping):
+def main_operations(mainframe_exclusion,output_type, current_datetime, org_name, token, config_dir, src_dir, unzip_dir, logs_dir, output_dir, App_Repo_Mapping, csv_file_path, src_dir_analyze, last_refresh_date,highlight_base_url,highlight_company_id,highlight_token,highlight_application_mapping):
     if output_type == 1:
         output_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Metadata.json")
         log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
@@ -1109,7 +1298,7 @@ def main_operations(output_type, current_datetime, org_name, token, config_dir, 
             return
         mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
         add_action_column(App_Repo_Mapping, output_csv_file_path)
-        AppRepoMapping.create_application_folders(App_Repo_Mapping, unzip_dir, src_dir_analyze, logger, summary_logger)
+        AppRepoMapping.create_application_folders(mainframe_exclusion,App_Repo_Mapping, unzip_dir, src_dir_analyze, logger, summary_logger)
         # update_rescan_column(mapping_excel_path,output_csv_file_path,log_file)
     elif output_type==4:
         log_file = LoggerManager.get_logger("Fetch_New_Applications_", log_dir=logs_dir)
@@ -1127,7 +1316,7 @@ def main_operations(output_type, current_datetime, org_name, token, config_dir, 
     elif output_type==5:
         hl_applications_path=get_hl_applications_path(output_dir)
         identify_to_be_deleted_apps(hl_applications_path,output_dir,logs_dir,App_Repo_Mapping)
-    elif output_type == 13:
+    elif output_type == 14:
         parent_folder = src_dir_analyze
         if os.path.exists(parent_folder):
             long_paths = find_long_paths(parent_folder)
@@ -1147,7 +1336,8 @@ def main_operations(output_type, current_datetime, org_name, token, config_dir, 
     
     elif output_type == 11:
         try:
-            HLScanAndOnboard.main()
+            APPLICATIONS_FILE_PATH=input("enter the application.txt path")
+            HLScanAndOnboard.main(APPLICATIONS_FILE_PATH)
         except Exception as e:
             logging.error(f'{e}')
     
@@ -1251,7 +1441,7 @@ def main_operations(output_type, current_datetime, org_name, token, config_dir, 
             return
         mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
         add_action_column(mapping_excel_path, output_csv_file_path)
-        AppRepoMapping.create_application_folders(App_Repo_Mapping, unzip_dir, src_dir_analyze, logger, summary_logger)
+        AppRepoMapping.create_application_folders(mainframe_exclusion,App_Repo_Mapping, unzip_dir, src_dir_analyze, logger, summary_logger)
 
         # 5. Copy or Append Mainframe folder to analyzed directory
         mainframeCopyAppend_to_analyzed_from_csv(csv_file_path, os.path.join(logs_dir, f"mainframe_copy_append_log_{current_datetime}.log"))
@@ -1311,9 +1501,50 @@ def main_operations(output_type, current_datetime, org_name, token, config_dir, 
                 latest_hl_data=latest_hl_data,
                 rescan_summary=rescan_summary,
                 app_logger=app_logger,
-                txt_output_path=highlight_application_mapping
+                txt_output_path=highlight_application_mapping,
+                nas=src_dir_analyze
             )
-
+    elif output_type == 12:
+        log_file = os.path.join(logs_dir, f"DeleteappsNAS{current_datetime}.log")
+        logger = AppRepoMapping.setup_logger(log_file)
+        delete_apps_folders_nas(App_Repo_Mapping,src_dir_analyze,logger)
+    elif output_type == 13:
+        hl_applications_path=get_hl_applications_path(output_dir)
+        mapping_df = pd.read_excel(App_Repo_Mapping)
+        exclusion_df = pd.read_excel(mainframe_exclusion, sheet_name="MAINFRAME_EXCLUSIONS_HL")
+        hl_apps_df=pd.read_excel(hl_applications_path)
+        hl_apps = list(
+            zip(
+                hl_apps_df["Application Name"].astype(str).str.strip(),
+                hl_apps_df["Application ID"].astype(str).str.strip()
+            )
+        )
+        excluded_apps = (
+            exclusion_df["Applications"]
+            .astype(str)
+            .str.strip()
+            .apply(clean_folder_name)
+            .tolist()
+        )
+        mapping_apps = (
+            mapping_df["Application"]
+            .astype(str)
+            .str.strip()
+            .apply(clean_folder_name)
+            .tolist()
+        )
+        final_hl_apps = [
+            (app_name, app_id)
+            for app_name, app_id in hl_apps
+            if app_name not in excluded_apps
+        ]
+        apps_to_delete=[(app_name, app_id) for app_name, app_id in final_hl_apps if app_name not in mapping_apps]
+        print(apps_to_delete)
+        rescan_logger = LoggerManager.get_logger("Delete_HL_Application", log_dir=logs_dir)
+        for app_name, app_id in apps_to_delete:
+            url = "{}/WS2/domains/{}/applications/{}".format(highlight_base_url, highlight_company_id,app_id)
+            headers = {"Authorization": "Bearer {}".format(highlight_token)}
+            delet_hl_app(url, headers, rescan_logger,app_name)
     else:
         print("Invalid choice.")
 
