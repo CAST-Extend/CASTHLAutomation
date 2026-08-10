@@ -1295,7 +1295,8 @@ def main_operations(mainframe_exclusion,output_type, current_datetime, org_name,
     
     elif output_type == 11:
         try:
-            APPLICATIONS_FILE_PATH=input("enter the application.txt path")
+            APPLICATIONS_FILE_PATH = input("Enter the application.txt path: ").strip()
+
             HLScanAndOnboard.main(APPLICATIONS_FILE_PATH)
         except Exception as e:
             logging.error(f'{e}')
@@ -1468,16 +1469,27 @@ def main_operations(mainframe_exclusion,output_type, current_datetime, org_name,
         logger = AppRepoMapping.setup_logger(log_file)
         delete_apps_folders_nas(mainframe_exclusion,App_Repo_Mapping,src_dir_analyze,logger)
     elif output_type == 13:
-        hl_applications_path=get_hl_applications_path(output_dir)
+        log_file = os.path.join(logs_dir, f"Deleteapps_HL{current_datetime}.log")
+        logger = AppRepoMapping.setup_logger(log_file)
+
+        hl_applications_path = get_hl_applications_path(output_dir)
+
         mapping_df = pd.read_excel(App_Repo_Mapping)
-        exclusion_df = pd.read_excel(mainframe_exclusion, sheet_name="MAINFRAME_EXCLUSIONS_HL")
-        hl_apps_df=pd.read_excel(hl_applications_path)
+
+        exclusion_df = pd.read_excel(
+            mainframe_exclusion,
+            sheet_name="MAINFRAME_EXCLUSIONS_HL"
+        )
+
+        hl_apps_df = pd.read_excel(hl_applications_path)
+
         hl_apps = list(
             zip(
                 hl_apps_df["Application Name"].astype(str).str.strip(),
                 hl_apps_df["Application ID"].astype(str).str.strip()
             )
         )
+
         excluded_apps = (
             exclusion_df["Applications"]
             .astype(str)
@@ -1485,6 +1497,7 @@ def main_operations(mainframe_exclusion,output_type, current_datetime, org_name,
             .apply(clean_folder_name)
             .tolist()
         )
+
         mapping_apps = (
             mapping_df["Application"]
             .astype(str)
@@ -1492,18 +1505,104 @@ def main_operations(mainframe_exclusion,output_type, current_datetime, org_name,
             .apply(clean_folder_name)
             .tolist()
         )
+
+        # ----------------------------------------------------
+        # Exclude applications from exclusion list
+        # ----------------------------------------------------
+
         final_hl_apps = [
             (app_name, app_id)
             for app_name, app_id in hl_apps
-            if app_name not in excluded_apps
+            if clean_folder_name(app_name) not in excluded_apps
         ]
-        apps_to_delete=[(app_name, app_id) for app_name, app_id in final_hl_apps if app_name not in mapping_apps]
-        print(apps_to_delete)
-        rescan_logger = LoggerManager.get_logger("Delete_HL_Application", log_dir=logs_dir)
-        for app_name, app_id in apps_to_delete:
-            url = "{}/WS2/domains/{}/applications/{}".format(highlight_base_url, highlight_company_id,app_id)
-            headers = {"Authorization": "Bearer {}".format(highlight_token)}
-            delet_hl_app(url, headers, rescan_logger,app_name)
+
+        # ----------------------------------------------------
+        # Find applications which are not present in mapping
+        # ----------------------------------------------------
+
+        apps_to_delete = [
+            (app_name, app_id)
+            for app_name, app_id in final_hl_apps
+            if clean_folder_name(app_name) not in mapping_apps
+        ]
+
+        # ----------------------------------------------------
+        # No applications to delete
+        # ----------------------------------------------------
+
+        if not apps_to_delete:
+
+            print("No Highlight applications to delete.")
+            logger.info("No Highlight applications to delete.")
+
+        else:
+
+            print(
+                "\nThe following Highlight applications are "
+                "not present in the mapping sheet:"
+            )
+
+            logger.info(
+                "The following Highlight applications are "
+                "not present in the mapping sheet:"
+            )
+
+            for app_name, app_id in apps_to_delete:
+                print(f" - {app_name} | Application ID: {app_id}")
+                logger.info(
+                    f"Application to delete: {app_name} | Application ID: {app_id}"
+                )
+
+            # ------------------------------------------------
+            # Ask user for confirmation
+            # ------------------------------------------------
+
+            choice = input(
+                "\nDo you want to delete these Highlight applications? "
+                "(yes/no): "
+            ).strip().lower()
+
+            logger.info(f"User deletion confirmation: {choice}")
+
+            if choice == "yes":
+
+                logger.info("User confirmed deletion of Highlight applications.")
+
+                for app_name, app_id in apps_to_delete:
+                    url = "{}/WS2/domains/{}/applications/{}".format(
+                        highlight_base_url,
+                        highlight_company_id,
+                        app_id
+                    )
+
+                    headers = {
+                        "Authorization": "Bearer {}".format(
+                            highlight_token
+                        )
+                    }
+
+                    logger.info(
+                        f"Deleting Highlight application: "
+                        f"{app_name} | Application ID: {app_id}"
+                    )
+
+                    delet_hl_app(
+                        url,
+                        headers,
+                        logger,
+                        app_name
+                    )
+
+                print("Selected Highlight applications deleted successfully.")
+                logger.info(
+                    "Selected Highlight applications deleted successfully."
+                )
+
+            else:
+
+                print("Deletion skipped.")
+                logger.info("User declined deletion. Deletion skipped.")
+
     else:
         print("Invalid choice.")
 

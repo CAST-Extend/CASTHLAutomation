@@ -151,7 +151,7 @@ def update_application_status(application_file, app_id, status):
         with open(application_file, 'w', newline='') as file:
             writer = csv.writer(file, delimiter=';')
             writer.writerows(rows)
-def process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan,APPLICATIONS_FILE_PATH):
+def process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan,APPLICATIONS_FILE_PATH,consolidated_csv_file,consolidated_txt_file,machine):
     try:
         update_application_status(
             APPLICATIONS_FILE_PATH,
@@ -235,6 +235,14 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
             app_id,
             "Error"
         )
+    with open(consolidated_csv_file, 'a', newline='') as csvfile:
+        writer = csv.writer(csvfile)
+        writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time,machine])
+
+    # Write output data to txt
+    with open(consolidated_txt_file, 'a', newline='') as txtfile:
+        writer = csv.writer(txtfile)
+        writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time,machine])
 
     # Write output data to CSV
     with open(output_csv_file, 'a', newline='') as csvfile:
@@ -246,7 +254,7 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
         writer = csv.writer(txtfile)
         writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time])
 
-def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH):
+def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH,consolidated_csv_file,consolidated_txt_file,machine):
     thread_log_file = f"thread_{thread_id}_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.log"
     logging.basicConfig(filename=thread_log_file, level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
     logging.info(f'Thread {thread_id} started.')
@@ -257,15 +265,19 @@ def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, S
     for app_name, app_id in batch:
         #log_file = os.path.join(LOG_FOLDER, f'HLAutomation_{app_name}.log')
         log_file = os.path.join(RESULTS, rf'{app_name}\HLAutomation.log')
-        process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan,APPLICATIONS_FILE_PATH)
+        process_application(app_name, app_id, log_file, output_txt_file, output_csv_file, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, RESULTS, Keyword_Scan,APPLICATIONS_FILE_PATH,consolidated_csv_file,consolidated_txt_file,machine)
 
     end_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     logging.info(f'Thread {thread_id} end time: {end_time}')
     logging.info(f'Thread {thread_id} finished.')
 
 def main(APPLICATIONS_FILE_PATH):
-    print("enetr")
     try:
+        from pathlib import Path
+
+        filename = Path(APPLICATIONS_FILE_PATH)
+
+        filename=filename.stem
         # Read properties from the config file
         properties = read_properties_file(r'Config/config.properties')
         # Extract properties
@@ -287,7 +299,7 @@ def main(APPLICATIONS_FILE_PATH):
         MAX_BATCHES = int(properties.get('MAX_BATCHES'))
         datetime_now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         # Set up logging
-        log_file = os.path.join(LOG_FOLDER, f"script_log_{datetime_now}.log")
+        log_file = os.path.join(LOG_FOLDER, f"script_log_{filename}_{datetime_now}.log")
         logging.basicConfig(filename=log_file, level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
         # Validate config properties
@@ -306,15 +318,23 @@ def main(APPLICATIONS_FILE_PATH):
         logging.info('------------------------------------------------')
         logging.info(f'APPLICATIONS CONFIG PATH: {APPLICATIONS_FILE_PATH}')
         logging.info('------------------------------------------------')
+        consolidated_csv_file=os.path.join(LOG_FOLDER, 'consolidated_summary.csv')
+        with open(consolidated_csv_file, 'w', newline='') as csvfile:
+            writer = csv.writer(csvfile)
+            writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes','Node/Machine'])
 
         # Create the output csv file
-        output_csv_file = os.path.join(LOG_FOLDER, f'summary_{datetime_now}.csv')
+        output_csv_file = os.path.join(LOG_FOLDER, f'summary_{filename}_{datetime_now}.csv')
         with open(output_csv_file, 'w', newline='') as csvfile:
             writer = csv.writer(csvfile)
             writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes'])
+        consolidated_txt_file= os.path.join(LOG_FOLDER, 'consolidated_summary_.txt')
+        with open(consolidated_txt_file, 'w', newline='') as txtfile:
+            writer = csv.writer(txtfile)
+            writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes','Node/Machine'])
 
         # Create the output txt file
-        output_txt_file = os.path.join(LOG_FOLDER, f'summary_{datetime_now}.txt')
+        output_txt_file = os.path.join(LOG_FOLDER, f'summary_{filename}_{datetime_now}.txt')
         with open(output_txt_file, 'w', newline='') as txtfile:
             writer = csv.writer(txtfile)
             writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes'])
@@ -403,7 +423,7 @@ def main(APPLICATIONS_FILE_PATH):
         # Process batches using multi-threading
         threads = []
         for i, batch in enumerate(batches, start=1):
-            thread = threading.Thread(target=process_batch, args=(batch, i, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH))
+            thread = threading.Thread(target=process_batch, args=(batch, i, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH,consolidated_csv_file,consolidated_txt_file,filename))
             threads.append(thread)
 
         # Start threads
