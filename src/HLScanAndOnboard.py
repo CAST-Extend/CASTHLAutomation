@@ -319,20 +319,43 @@ def main(APPLICATIONS_FILE_PATH):
         logging.info(f'APPLICATIONS CONFIG PATH: {APPLICATIONS_FILE_PATH}')
         logging.info('------------------------------------------------')
         consolidated_csv_file=os.path.join(LOG_FOLDER, 'consolidated_summary.csv')
-        with open(consolidated_csv_file, 'w', newline='') as csvfile:
-            writer = csv.writer(csvfile)
-            writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes','Node/Machine'])
+        file_exists = os.path.exists(consolidated_csv_file)
 
+        with open(consolidated_csv_file, 'a', newline='') as csvfile:
+            writer = csv.writer(csvfile)
+            if not file_exists or os.path.getsize(consolidated_csv_file) == 0:
+                writer.writerow([
+                    'Application Name',
+                    'Status',
+                    'Reason',
+                    'Log File Path',
+                    'Start Time',
+                    'End Time',
+                    'Total Time in Minutes',
+                    'Node/Machine'
+                ])
         # Create the output csv file
         output_csv_file = os.path.join(LOG_FOLDER, f'summary_{filename}_{datetime_now}.csv')
         with open(output_csv_file, 'w', newline='') as csvfile:
             writer = csv.writer(csvfile)
             writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes'])
-        consolidated_txt_file= os.path.join(LOG_FOLDER, 'consolidated_summary_.txt')
-        with open(consolidated_txt_file, 'w', newline='') as txtfile:
-            writer = csv.writer(txtfile)
-            writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes','Node/Machine'])
 
+        consolidated_txt_file= os.path.join(LOG_FOLDER, 'consolidated_summary_.txt')
+        file_exists = os.path.exists(consolidated_txt_file)
+
+        with open(consolidated_txt_file, 'a', newline='') as txtfile:
+            writer = csv.writer(txtfile)
+            if not file_exists or os.path.getsize(consolidated_csv_file) == 0:
+                writer.writerow([
+                    'Application Name',
+                    'Status',
+                    'Reason',
+                    'Log File Path',
+                    'Start Time',
+                    'End Time',
+                    'Total Time in Minutes',
+                    'Node/Machine'
+                ])
         # Create the output txt file
         output_txt_file = os.path.join(LOG_FOLDER, f'summary_{filename}_{datetime_now}.txt')
         with open(output_txt_file, 'w', newline='') as txtfile:
