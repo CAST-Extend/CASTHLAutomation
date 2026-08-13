@@ -274,7 +274,19 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
     with open(output_txt_file, 'a', newline='') as txtfile:
         writer = csv.writer(txtfile)
         writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time])
+def remove_empty_rows(file_path):
+    with open(file_path, 'r', newline='', encoding='utf-8') as file:
+        rows = list(csv.reader(file))
 
+    # Keep only rows that contain at least one non-empty value
+    rows = [
+        row for row in rows
+        if any(cell.strip() for cell in row)
+    ]
+
+    with open(file_path, 'w', newline='', encoding='utf-8') as file:
+        writer = csv.writer(file, lineterminator='\n')
+        writer.writerows(rows)
 def process_batch(batch, thread_id, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH,consolidated_csv_file,consolidated_txt_file,machine):
     thread_log_file = f"thread_{thread_id}_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.log"
     logging.basicConfig(filename=thread_log_file, level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -302,9 +314,7 @@ def main(APPLICATIONS_FILE_PATH):
         # Get machine name
 
         # Read properties from the config file
-        properties = read_properties_file(
-            r'C:\CAST\CASTHLAutomation\Config\config.properties'
-        )
+        properties = read_properties_file(r'Config/config.properties')
 
         # Extract properties
         PERL = properties.get('highlight_perl_dir')
@@ -823,7 +833,9 @@ def main(APPLICATIONS_FILE_PATH):
 
         for thread in threads:
             thread.join()
-
+        # Remove empty rows from consolidated files
+        remove_empty_rows(consolidated_csv_file)
+        remove_empty_rows(consolidated_txt_file)
         # ============================================================
         # RECORD END TIME
         # ============================================================
