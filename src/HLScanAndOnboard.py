@@ -7,6 +7,7 @@ import csv
 from datetime import datetime
 import math
 file_lock = threading.Lock()
+consolidated_lock = threading.Lock()
 # Mapping dictionary for return codes and their corresponding messages
 return_code_messages = {
     0: "Error Code-0 : Ok",
@@ -235,14 +236,34 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
             app_id,
             "Error"
         )
-    with open(consolidated_csv_file, 'a', newline='') as csvfile:
-        writer = csv.writer(csvfile)
-        writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time,machine])
+    with consolidated_lock:
+        with open(consolidated_csv_file, 'a', newline='', encoding='utf-8') as csvfile:
+            writer = csv.writer(csvfile, lineterminator='\n')
+            writer.writerow([
+                app_name,
+                status,
+                reason,
+                log_file,
+                start_time,
+                end_time,
+                execution_time,
+                machine
+            ])
 
     # Write output data to txt
-    with open(consolidated_txt_file, 'a', newline='') as txtfile:
-        writer = csv.writer(txtfile)
-        writer.writerow([app_name, status, reason, log_file, start_time, end_time, execution_time,machine])
+    with consolidated_lock:
+        with open(consolidated_txt_file, 'a', newline='', encoding='utf-8') as txtfile:
+            writer = csv.writer(txtfile, lineterminator='\n')
+            writer.writerow([
+                app_name,
+                status,
+                reason,
+                log_file,
+                start_time,
+                end_time,
+                execution_time,
+                machine
+            ])
 
     # Write output data to CSV
     with open(output_csv_file, 'a', newline='') as csvfile:
@@ -276,10 +297,15 @@ def main(APPLICATIONS_FILE_PATH):
         from pathlib import Path
 
         filename = Path(APPLICATIONS_FILE_PATH)
+        filename = filename.stem
 
-        filename=filename.stem
+        # Get machine name
+
         # Read properties from the config file
-        properties = read_properties_file(r'Config/config.properties')
+        properties = read_properties_file(
+            r'C:\CAST\CASTHLAutomation\Config\config.properties'
+        )
+
         # Extract properties
         PERL = properties.get('highlight_perl_dir')
         ANALYZER_DIR = properties.get('highlight_analyzer_dir')
@@ -297,33 +323,81 @@ def main(APPLICATIONS_FILE_PATH):
         Keyword_Scan = properties.get('Keyword_Scan')
         APPLICATIONS_FILE_PATH = APPLICATIONS_FILE_PATH
         MAX_BATCHES = int(properties.get('MAX_BATCHES'))
+
         datetime_now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
         # Set up logging
-        log_file = os.path.join(LOG_FOLDER, f"script_log_{filename}_{datetime_now}.log")
-        logging.basicConfig(filename=log_file, level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+        log_file = os.path.join(
+            LOG_FOLDER,
+            f"script_log_{filename}_{datetime_now}.log"
+        )
+
+        logging.basicConfig(
+            filename=log_file,
+            level=logging.INFO,
+            format='%(asctime)s - %(levelname)s - %(message)s'
+        )
 
         # Validate config properties
         validate_config(properties)
 
         # Check if the APPLICATIONS_FILE_PATH is specified
         if APPLICATIONS_FILE_PATH is None:
-            print("Program stopped Because 'APPLICATIONS_FILE_PATH' is not specified in config.properties")
-            raise ValueError("Program stopped Because 'APPLICATIONS_FILE_PATH' is not specified in config.properties")
+            print(
+                "Program stopped Because 'APPLICATIONS_FILE_PATH' "
+                "is not specified in config.properties"
+            )
+
+            raise ValueError(
+                "Program stopped Because 'APPLICATIONS_FILE_PATH' "
+                "is not specified in config.properties"
+            )
 
         # Check if the LOG_FOLDER is specified
         if LOG_FOLDER is None:
-            logging.error("Program stopped Because 'LOG_FOLDER' is not specified in config.properties")
-            raise ValueError("Program stopped Because 'LOG_FOLDER' is not specified in config.properties")
+            logging.error(
+                "Program stopped Because 'LOG_FOLDER' "
+                "is not specified in config.properties"
+            )
+
+            raise ValueError(
+                "Program stopped Because 'LOG_FOLDER' "
+                "is not specified in config.properties"
+            )
 
         logging.info('------------------------------------------------')
-        logging.info(f'APPLICATIONS CONFIG PATH: {APPLICATIONS_FILE_PATH}')
+        logging.info(
+            f'APPLICATIONS CONFIG PATH: {APPLICATIONS_FILE_PATH}'
+        )
         logging.info('------------------------------------------------')
-        consolidated_csv_file=os.path.join(LOG_FOLDER, 'consolidated_summary.csv')
+
+        # ============================================================
+        # CONSOLIDATED CSV FILE
+        # ============================================================
+
+        consolidated_csv_file = os.path.join(
+            LOG_FOLDER,
+            'consolidated_summary.csv'
+        )
+
         file_exists = os.path.exists(consolidated_csv_file)
 
-        with open(consolidated_csv_file, 'a', newline='') as csvfile:
-            writer = csv.writer(csvfile)
-            if not file_exists or os.path.getsize(consolidated_csv_file) == 0:
+        with open(
+            consolidated_csv_file,
+            'a',
+            newline='',
+            encoding='utf-8'
+        ) as csvfile:
+
+            writer = csv.writer(
+                csvfile,
+                lineterminator='\n'
+            )
+
+            if (
+                not file_exists
+                or os.path.getsize(consolidated_csv_file) == 0
+            ):
                 writer.writerow([
                     'Application Name',
                     'Status',
@@ -334,18 +408,65 @@ def main(APPLICATIONS_FILE_PATH):
                     'Total Time in Minutes',
                     'Node/Machine'
                 ])
-        # Create the output csv file
-        output_csv_file = os.path.join(LOG_FOLDER, f'summary_{filename}_{datetime_now}.csv')
-        with open(output_csv_file, 'w', newline='') as csvfile:
-            writer = csv.writer(csvfile)
-            writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes'])
 
-        consolidated_txt_file= os.path.join(LOG_FOLDER, 'consolidated_summary_.txt')
+        # ============================================================
+        # CREATE OUTPUT CSV FILE
+        # ============================================================
+
+        output_csv_file = os.path.join(
+            LOG_FOLDER,
+            f'summary_{filename}_{datetime_now}.csv'
+        )
+
+        with open(
+            output_csv_file,
+            'w',
+            newline='',
+            encoding='utf-8'
+        ) as csvfile:
+
+            writer = csv.writer(
+                csvfile,
+                lineterminator='\n'
+            )
+
+            writer.writerow([
+                'Application Name',
+                'Status',
+                'Reason',
+                'Log File Path',
+                'Start Time',
+                'End Time',
+                'Total Time in Minutes'
+            ])
+
+        # ============================================================
+        # CONSOLIDATED TXT FILE
+        # ============================================================
+
+        consolidated_txt_file = os.path.join(
+            LOG_FOLDER,
+            'consolidated_summary_.txt'
+        )
+
         file_exists = os.path.exists(consolidated_txt_file)
 
-        with open(consolidated_txt_file, 'a', newline='') as txtfile:
-            writer = csv.writer(txtfile)
-            if not file_exists or os.path.getsize(consolidated_csv_file) == 0:
+        with open(
+            consolidated_txt_file,
+            'a',
+            newline='',
+            encoding='utf-8'
+        ) as txtfile:
+
+            writer = csv.writer(
+                txtfile,
+                lineterminator='\n'
+            )
+
+            if (
+                not file_exists
+                or os.path.getsize(consolidated_txt_file) == 0
+            ):
                 writer.writerow([
                     'Application Name',
                     'Status',
@@ -356,114 +477,372 @@ def main(APPLICATIONS_FILE_PATH):
                     'Total Time in Minutes',
                     'Node/Machine'
                 ])
-        # Create the output txt file
-        output_txt_file = os.path.join(LOG_FOLDER, f'summary_{filename}_{datetime_now}.txt')
-        with open(output_txt_file, 'w', newline='') as txtfile:
-            writer = csv.writer(txtfile)
-            writer.writerow(['Application Name', 'Status', 'Reason', 'Log File Path', 'Start Time', 'End Time', 'Total Time in Minutes'])
 
-        # Read applications from the file
-            with open(APPLICATIONS_FILE_PATH, 'r', newline='') as file:
-                reader = csv.reader(file, delimiter=';')
+        # ============================================================
+        # CREATE OUTPUT TXT FILE
+        # ============================================================
 
-                rows = list(reader)
+        output_txt_file = os.path.join(
+            LOG_FOLDER,
+            f'summary_{filename}_{datetime_now}.txt'
+        )
 
-                if not rows:
-                    raise ValueError("Application file is empty.")
+        with open(
+            output_txt_file,
+            'w',
+            newline='',
+            encoding='utf-8'
+        ) as txtfile:
 
-                header = rows[0]
+            writer = csv.writer(
+                txtfile,
+                lineterminator='\n'
+            )
 
-                # Add Status column if it doesn't exist
-                if len(header) < 3:
-                    header.append('Status')
+            writer.writerow([
+                'Application Name',
+                'Status',
+                'Reason',
+                'Log File Path',
+                'Start Time',
+                'End Time',
+                'Total Time in Minutes'
+            ])
 
-                applications = []
+        # ============================================================
+        # READ APPLICATIONS FROM FILE
+        # ============================================================
 
-                for row in rows[1:]:
-                    if len(row) < 2:
-                        continue
+        with open(
+            APPLICATIONS_FILE_PATH,
+            'r',
+            newline='',
+            encoding='utf-8'
+        ) as file:
 
-                    app_name = row[0].strip()
-                    app_id = row[1].strip()
+            reader = csv.reader(
+                file,
+                delimiter=';'
+            )
 
-                    status = row[2].strip().lower() if len(row) >= 3 else ""
+            rows = list(reader)
 
-                    # Skip applications that are already completed
-                    if status == "completed":
-                        print(f"Skipping completed application: {app_name} ({app_id})")
-                        logging.info(
-                            f"Skipping completed application: {app_name} ({app_id})"
-                        )
-                        continue
+            if not rows:
+                raise ValueError("Application file is empty.")
 
-                    applications.append([app_name, app_id])
-            # print(applications)
+            header = rows[0]
 
-            duplicates = check_duplicate_app_ids(applications)
-            if duplicates:
-                logging.error(f'Duplicate Application IDs Found......')
-                print(f'Duplicate Application IDs Found......')
-                for app_id in duplicates:
-                    logging.error(f'Duplicate Application ID - {app_id}')
-                    print(f'Duplicate Application ID - {app_id}')
-                print("Program stopped Because Duplicate Application IDs Found!")
-                raise ValueError("Program stopped Because Duplicate Application IDs Found!")
+            # Add Status column if it doesn't exist
+            if len(header) < 3:
+                header.append('Status')
 
-        # Record start time
-        start_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        logging.info(f'Start Time: {start_time}')
+            applications = []
 
-        # num_threads = BATCH_SIZE
-        # num_batches = (len(applications) + num_threads - 1) // num_threads
+            # NEW:
+            # Keep completed applications separately
+            completed_applications = []
 
-        # Divide applications into batches
-        # if (MAX_BATCHES != None) and (MAX_BATCHES != '') and (num_batches > int(MAX_BATCHES)):
-        #     num_batches = int(MAX_BATCHES)
-        #     batches = create_fixed_batches(applications, num_batches)
-        #     for i, batch in enumerate(batches):
-        #         print(f"Batch {i+1}: {batch}\n")           
-        # else:
-        #     num_threads = BATCH_SIZE
-        #     num_batches = (len(applications) + num_threads - 1) // num_threads
-        #     batches = [applications[i * num_threads:min((i + 1) * num_threads, len(applications))] for i in range(num_batches)]
-        #     for i, batch in enumerate(batches):
-        #         print(f"Batch {i+1}: {batch}\n") 
+            for row in rows[1:]:
+
+                if len(row) < 2:
+                    continue
+
+                app_name = row[0].strip()
+                app_id = row[1].strip()
+
+                status = (
+                    row[2].strip().lower()
+                    if len(row) >= 3
+                    else ""
+                )
+
+                # ====================================================
+                # COMPLETED APPLICATION
+                # ====================================================
+
+                if status == "completed":
+
+                    print(
+                        f"Completed application - "
+                        f"skipping analysis: {app_name} ({app_id})"
+                    )
+
+                    logging.info(
+                        f"Completed application - "
+                        f"skipping analysis: {app_name} ({app_id})"
+                    )
+
+                    completed_applications.append([
+                        app_name,
+                        app_id
+                    ])
+
+                    continue
+
+                # ====================================================
+                # APPLICATIONS THAT NEED ANALYSIS
+                # ====================================================
+
+                applications.append([
+                    app_name,
+                    app_id
+                ])
+
+        # ============================================================
+        # CHECK DUPLICATE APPLICATION IDs
+        # ============================================================
+
+        duplicates = check_duplicate_app_ids(applications)
+
+        if duplicates:
+
+            logging.error(
+                'Duplicate Application IDs Found......'
+            )
+
+            print(
+                'Duplicate Application IDs Found......'
+            )
+
+            for app_id in duplicates:
+
+                logging.error(
+                    f'Duplicate Application ID - {app_id}'
+                )
+
+                print(
+                    f'Duplicate Application ID - {app_id}'
+                )
+
+            print(
+                "Program stopped Because Duplicate "
+                "Application IDs Found!"
+            )
+
+            raise ValueError(
+                "Program stopped Because Duplicate "
+                "Application IDs Found!"
+            )
+
+        # ============================================================
+        # ADD COMPLETED APPLICATIONS TO CONSOLIDATED FILES
+        # ============================================================
+
+        for app_name, app_id in completed_applications:
+
+            status = "Completed"
+            reason = "N/A"
+            log_file_path = "N/A"
+            completed_start_time = "N/A"
+            completed_end_time = "N/A"
+            completed_execution_time = "N/A"
+
+            # --------------------------------------------------------
+            # Consolidated CSV + TXT
+            # Use lock because multiple threads may also write
+            # to the same consolidated files.
+            # --------------------------------------------------------
+
+            with consolidated_lock:
+
+                # -------------------------
+                # Consolidated CSV
+                # -------------------------
+
+                with open(
+                    consolidated_csv_file,
+                    'a',
+                    newline='',
+                    encoding='utf-8'
+                ) as csvfile:
+
+                    writer = csv.writer(
+                        csvfile,
+                        lineterminator='\n'
+                    )
+
+                    writer.writerow([
+                        app_name,
+                        status,
+                        reason,
+                        log_file_path,
+                        completed_start_time,
+                        completed_end_time,
+                        completed_execution_time,
+                        filename
+                    ])
+
+                # -------------------------
+                # Consolidated TXT
+                # -------------------------
+
+                with open(
+                    consolidated_txt_file,
+                    'a',
+                    newline='',
+                    encoding='utf-8'
+                ) as txtfile:
+
+                    writer = csv.writer(
+                        txtfile,
+                        lineterminator='\n'
+                    )
+
+                    writer.writerow([
+                        app_name,
+                        status,
+                        reason,
+                        log_file_path,
+                        completed_start_time,
+                        completed_end_time,
+                        completed_execution_time,
+                        filename
+                    ])
+
+            print(
+                f"Added completed application to consolidated files: "
+                f"{app_name} ({app_id})"
+            )
+
+            logging.info(
+                f"Added completed application to consolidated files: "
+                f"{app_name} ({app_id})"
+            )
+
+        # ============================================================
+        # RECORD START TIME
+        # ============================================================
+
+        start_time = datetime.now().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+
+        logging.info(
+            f'Start Time: {start_time}'
+        )
+
+        # ============================================================
+        # VALIDATE MAX_BATCHES
+        # ============================================================
 
         if MAX_BATCHES > 20 or MAX_BATCHES <= 0:
-            print('Program stopped bacause MAX_BATCHES is Invalid! Please update value of MAX_BATCHES between 1 to 20 in Config/config.properties file.')
+
+            print(
+                'Program stopped because MAX_BATCHES is Invalid! '
+                'Please update value of MAX_BATCHES between 1 to 20 '
+                'in Config/config.properties file.'
+            )
+
             exit(0)
 
-        if len(applications) < MAX_BATCHES:
-            MAX_BATCHES = len(applications) 
+        # ============================================================
+        # IF APPLICATIONS ARE LESS THAN MAX_BATCHES
+        # ============================================================
 
-        batch_size = math.ceil(len(applications) / MAX_BATCHES)
+        if len(applications) < MAX_BATCHES:
+            MAX_BATCHES = len(applications)
+
+        # ============================================================
+        # DIVIDE APPLICATIONS INTO BATCHES
+        # ============================================================
+
+        batch_size = math.ceil(
+            len(applications) / MAX_BATCHES
+        )
+
         num_batches = MAX_BATCHES
 
-        batches = [applications[i * batch_size:min((i + 1) * batch_size, len(applications))] for i in range(num_batches)]
-        for i, batch in enumerate(batches):
-            print(f"Batch-{i+1}: Size-{len(batch)}\n{batch}\n") 
+        batches = [
+            applications[
+                i * batch_size:
+                min(
+                    (i + 1) * batch_size,
+                    len(applications)
+                )
+            ]
+            for i in range(num_batches)
+        ]
 
-        # Process batches using multi-threading
+        for i, batch in enumerate(batches):
+
+            print(
+                f"Batch-{i+1}: "
+                f"Size-{len(batch)}\n"
+                f"{batch}\n"
+            )
+
+        # ============================================================
+        # PROCESS BATCHES USING MULTI-THREADING
+        # ============================================================
+
         threads = []
-        for i, batch in enumerate(batches, start=1):
-            thread = threading.Thread(target=process_batch, args=(batch, i, output_txt_file, output_csv_file, RESULTS, SOURCES, HIGHLIGHT_EXE, ANALYZER_DIR, PERL, URL, TOKEN, COMPANY_ID, IGNORED_DIR, IGNORED_PATHS, IGNORED_FILES, Keyword_Scan,APPLICATIONS_FILE_PATH,consolidated_csv_file,consolidated_txt_file,filename))
+
+        for i, batch in enumerate(
+            batches,
+            start=1
+        ):
+
+            thread = threading.Thread(
+                target=process_batch,
+                args=(
+                    batch,
+                    i,
+                    output_txt_file,
+                    output_csv_file,
+                    RESULTS,
+                    SOURCES,
+                    HIGHLIGHT_EXE,
+                    ANALYZER_DIR,
+                    PERL,
+                    URL,
+                    TOKEN,
+                    COMPANY_ID,
+                    IGNORED_DIR,
+                    IGNORED_PATHS,
+                    IGNORED_FILES,
+                    Keyword_Scan,
+                    APPLICATIONS_FILE_PATH,
+                    consolidated_csv_file,
+                    consolidated_txt_file,
+                    filename
+                )
+            )
+
             threads.append(thread)
 
-        # Start threads
+        # ============================================================
+        # START THREADS
+        # ============================================================
+
         for t in threads:
             t.start()
 
-        # Wait for all threads to complete
+        # ============================================================
+        # WAIT FOR ALL THREADS
+        # ============================================================
+
         for thread in threads:
             thread.join()
 
-        # Record end time
-        end_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        logging.info(f'End Time: {end_time}')
+        # ============================================================
+        # RECORD END TIME
+        # ============================================================
+
+        end_time = datetime.now().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+
+        logging.info(
+            f'End Time: {end_time}'
+        )
 
     except Exception as e:
+
         print(e)
-        logging.error(f'{e}')
+
+        logging.error(
+            f'{e}'
+        )
 
 if __name__ == "__main__":
     main()
