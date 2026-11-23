@@ -170,6 +170,7 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
             return False
 
         if os.path.exists(source_path) and check_files(source_path):
+            print("sourcecode present")
             logging.info(f'Analysing Application: {app_name} ......')
             print(f'Analysing Application: {app_name} .....')
             completed_process = subprocess.run([
@@ -187,7 +188,7 @@ def process_application(app_name, app_id, log_file, output_txt_file, output_csv_
                 '--ignorePaths=' + IGNORED_PATHS,
                 '--ignoreFiles=' + IGNORED_FILES
             ], check=True, capture_output=True, text=True)
-
+            print("Return code check:",completed_process.returncode)
             if completed_process.returncode == 0:
                 status = "Passed"
                 reason = "Application processed successfully"
