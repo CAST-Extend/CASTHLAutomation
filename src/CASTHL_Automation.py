@@ -679,14 +679,15 @@ def create_app_txt(latest_hl_data, rescan_summary, app_logger, txt_output_path, 
         server_names = [
             "vmpip-mxscncuv",
             "vmpip-ke8aa97r",
-            "vmpip-msu955tq"
+            "vmpip-msu955tq",
+            "vmpip-3tmsrujuf"
         ]
 
         if remaining_apps:
 
-            chunk_size = math.ceil(len(remaining_apps) / 3)
+            chunk_size = math.ceil(len(remaining_apps) / 4)
 
-            for i in range(3):
+            for i in range(4):
 
                 chunk = remaining_apps[
                     i * chunk_size:(i + 1) * chunk_size
@@ -1301,134 +1302,134 @@ def main_operations(mainframe_exclusion,output_type, current_datetime, org_name,
         except Exception as e:
             logging.error(f'{e}')
     
-    elif output_type == 8:
+    # elif output_type == 8:
 
-        # 1. Download Metadata for GitHub organization
-        output_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Metadata.json")
-        log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
-        output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
-        mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
-        get_all_repo_metadata(org_name, token, output_file_path, log_file_path)
-        json_to_csv(output_file_path, output_csv_file_path)
-        modify_archive_urls(output_csv_file_path)
-        add_new_columns_to_csv(output_csv_file_path)
-        update_download_column(output_csv_file_path, last_refresh_date)
-        add_action_column(mapping_excel_path, output_csv_file_path)
-        print(f"Refer Log file {log_file_path} for download log and time to download Metadata.")
-        print(f"CSV file generated {output_csv_file_path} with summary of repositories which can be used for downloading source code(Task-2).\n")
+        # # 1. Download Metadata for GitHub organization
+        # output_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Metadata.json")
+        # log_file_path = os.path.join(logs_dir, f"{org_name}_Metadatadownload_{current_datetime}.log")
+        # output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
+        # mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
+        # get_all_repo_metadata(org_name, token, output_file_path, log_file_path)
+        # json_to_csv(output_file_path, output_csv_file_path)
+        # modify_archive_urls(output_csv_file_path)
+        # add_new_columns_to_csv(output_csv_file_path)
+        # update_download_column(output_csv_file_path, last_refresh_date)
+        # add_action_column(mapping_excel_path, output_csv_file_path)
+        # print(f"Refer Log file {log_file_path} for download log and time to download Metadata.")
+        # print(f"CSV file generated {output_csv_file_path} with summary of repositories which can be used for downloading source code(Task-2).\n")
 
-        # 2. Download source code for all repositories in the organization in batches
-        output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
-        if not os.path.exists(output_csv_file_path):
-            print("Please run option 1 to download metadata first.")
-            return
-        if not check_column_exists(output_csv_file_path, 'batch_number'):
-            print(f"Column 'batch_number' does not exist in file {output_csv_file_path}. Create a new column with the name 'batch_number' and enter the number of the batch you want to run for download.")
-            return
-        if not check_column_exists(output_csv_file_path, 'repo_archive_download_api'):
-            print(f"Column 'repo_archive_download_api' does not exist in file {output_csv_file_path}. Review the CSV file and rerun option 1.")
-            return
-        if not check_column_exists(output_csv_file_path, 'name'):
-            print(f"Column 'name' does not exist in file {output_csv_file_path}. Review the CSV file and rerun option 1.")
-            return
-        output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
-        data = read_csv_data(output_csv_file_path) 
-        batches = []
-        num_of_batches = int(data[-1][9])
-        for i in range(num_of_batches):
-            batch = []
-            for repository in data:
-                if int(repository[9]) == i+1:
-                    batch.append(repository)
-            batches.append(batch)
-        # Process batches using multi-threading
-        threads = []
-        # Define the directory name
-        directory = Path(output_dir+"\csv_for_each_batch")
-        # Create the directory
-        directory.mkdir(parents=True, exist_ok=True)
-        print(f"Directory '{directory}' created successfully.")
+        # # 2. Download source code for all repositories in the organization in batches
+        # output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
+        # if not os.path.exists(output_csv_file_path):
+            # print("Please run option 1 to download metadata first.")
+            # return
+        # if not check_column_exists(output_csv_file_path, 'batch_number'):
+            # print(f"Column 'batch_number' does not exist in file {output_csv_file_path}. Create a new column with the name 'batch_number' and enter the number of the batch you want to run for download.")
+            # return
+        # if not check_column_exists(output_csv_file_path, 'repo_archive_download_api'):
+            # print(f"Column 'repo_archive_download_api' does not exist in file {output_csv_file_path}. Review the CSV file and rerun option 1.")
+            # return
+        # if not check_column_exists(output_csv_file_path, 'name'):
+            # print(f"Column 'name' does not exist in file {output_csv_file_path}. Review the CSV file and rerun option 1.")
+            # return
+        # output_csv_file_path = os.path.join(output_dir, f"{org_name}_Repositories_Summary.csv")
+        # data = read_csv_data(output_csv_file_path) 
+        # batches = []
+        # num_of_batches = int(data[-1][9])
+        # for i in range(num_of_batches):
+            # batch = []
+            # for repository in data:
+                # if int(repository[9]) == i+1:
+                    # batch.append(repository)
+            # batches.append(batch)
+        # # Process batches using multi-threading
+        # threads = []
+        # # Define the directory name
+        # directory = Path(output_dir+"\csv_for_each_batch")
+        # # Create the directory
+        # directory.mkdir(parents=True, exist_ok=True)
+        # print(f"Directory '{directory}' created successfully.")
 
-        if os.path.exists(directory):
-            # List all files in the directory
-            files_in_directory = os.listdir(directory)
-            # Loop through the files and delete each one
-            for file in files_in_directory:
-                file_path = os.path.join(directory, file)
-                # Check if it's a file and delete it
-                if os.path.isfile(file_path):
-                    os.remove(file_path)
-                    print(f"Deleted file: {file_path}")
+        # if os.path.exists(directory):
+            # # List all files in the directory
+            # files_in_directory = os.listdir(directory)
+            # # Loop through the files and delete each one
+            # for file in files_in_directory:
+                # file_path = os.path.join(directory, file)
+                # # Check if it's a file and delete it
+                # if os.path.isfile(file_path):
+                    # os.remove(file_path)
+                    # print(f"Deleted file: {file_path}")
         
-        for i, batch in enumerate(batches, start=1):
-            start_end_log_file = os.path.join(logs_dir, f"RepoDownloadTime_batch_{i}_{current_datetime}.txt")
-            processing_log_file = os.path.join(logs_dir, f"RepoDownloadStatusLog_batch_{i}_{current_datetime}.txt")
-            output_csv_file_path_batch = os.path.join(directory, f"{org_name}_Repositories_Summary_batch_{i}.csv")
-            split_csv_based_on_batch_num(i, output_csv_file_path, output_csv_file_path_batch)
+        # for i, batch in enumerate(batches, start=1):
+            # start_end_log_file = os.path.join(logs_dir, f"RepoDownloadTime_batch_{i}_{current_datetime}.txt")
+            # processing_log_file = os.path.join(logs_dir, f"RepoDownloadStatusLog_batch_{i}_{current_datetime}.txt")
+            # output_csv_file_path_batch = os.path.join(directory, f"{org_name}_Repositories_Summary_batch_{i}.csv")
+            # split_csv_based_on_batch_num(i, output_csv_file_path, output_csv_file_path_batch)
 
-            if not os.path.exists(start_end_log_file):
-                with open(start_end_log_file, "w") as start_end_log:
-                    start_end_log.write("Start Time\tEnd Time\tTotal Time Taken\n")            
-            if not os.path.exists(processing_log_file):
-                with open(processing_log_file, "w") as processing_log:
-                    processing_log.write("Timestamp\tMessage\n")
-            open(start_end_log_file, 'w').close()
-            open(processing_log_file, 'w').close()
-            thread = threading.Thread(target=download_in_batch, args=(batch, i, src_dir, token, start_end_log_file, processing_log_file, output_csv_file_path, output_csv_file_path_batch))
-            threads.append(thread)
-        # Start threads
-        for t in threads:
-            t.start()
-        # Join threads to the main thread
-        for t in threads:
-            t.join()
+            # if not os.path.exists(start_end_log_file):
+                # with open(start_end_log_file, "w") as start_end_log:
+                    # start_end_log.write("Start Time\tEnd Time\tTotal Time Taken\n")            
+            # if not os.path.exists(processing_log_file):
+                # with open(processing_log_file, "w") as processing_log:
+                    # processing_log.write("Timestamp\tMessage\n")
+            # open(start_end_log_file, 'w').close()
+            # open(processing_log_file, 'w').close()
+            # thread = threading.Thread(target=download_in_batch, args=(batch, i, src_dir, token, start_end_log_file, processing_log_file, output_csv_file_path, output_csv_file_path_batch))
+            # threads.append(thread)
+        # # Start threads
+        # for t in threads:
+            # t.start()
+        # # Join threads to the main thread
+        # for t in threads:
+            # t.join()
 
-        combine_all_batch_csv_files(directory, output_csv_file_path)   
+        # combine_all_batch_csv_files(directory, output_csv_file_path)   
 
-        # 3. Unzip the downloaded source code
-        try:
-            UnzipFile.unzip_code(src_dir, unzip_dir, os.path.join(logs_dir, f"Unzip_Execution_{current_datetime}.log"), os.path.join(logs_dir, f"Unzip_Time_{current_datetime}.log"))
-        except Exception as e:
-            print(f"Error occurred during extraction: {e}")
+        # # 3. Unzip the downloaded source code
+        # try:
+            # UnzipFile.unzip_code(src_dir, unzip_dir, os.path.join(logs_dir, f"Unzip_Execution_{current_datetime}.log"), os.path.join(logs_dir, f"Unzip_Time_{current_datetime}.log"))
+        # except Exception as e:
+            # print(f"Error occurred during extraction: {e}")
 
-        # 4. Create application folders and move repositories
-        log_file=os.path.join(logs_dir, f"AppRepoMapping_{current_datetime}.log")
-        logger = AppRepoMapping.setup_logger(log_file)
-        summary_log_file = os.path.join(logs_dir, f"AppRepoMappingSummary_log_{current_datetime}.txt")
-        summary_logger = AppRepoMapping.create_summary_logger(summary_log_file)
-        if not os.path.exists(App_Repo_Mapping):
-            print("Application to repository mapping information is missing, please refer README.md to create the mapping spreadsheet.")
-            return
-        mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
-        add_action_column(mapping_excel_path, output_csv_file_path)
-        AppRepoMapping.create_application_folders(mainframe_exclusion,App_Repo_Mapping, unzip_dir, src_dir_analyze, logger, summary_logger)
+        # # 4. Create application folders and move repositories
+        # log_file=os.path.join(logs_dir, f"AppRepoMapping_{current_datetime}.log")
+        # logger = AppRepoMapping.setup_logger(log_file)
+        # summary_log_file = os.path.join(logs_dir, f"AppRepoMappingSummary_log_{current_datetime}.txt")
+        # summary_logger = AppRepoMapping.create_summary_logger(summary_log_file)
+        # if not os.path.exists(App_Repo_Mapping):
+            # print("Application to repository mapping information is missing, please refer README.md to create the mapping spreadsheet.")
+            # return
+        # mapping_excel_path = os.path.join(config_dir, f"App-Repo-Mapping.xlsx")
+        # add_action_column(mapping_excel_path, output_csv_file_path)
+        # AppRepoMapping.create_application_folders(mainframe_exclusion,App_Repo_Mapping, unzip_dir, src_dir_analyze, logger, summary_logger)
 
-        # 5. Copy or Append Mainframe folder to analyzed directory
-        mainframeCopyAppend_to_analyzed_from_csv(csv_file_path, os.path.join(logs_dir, f"mainframe_copy_append_log_{current_datetime}.log"))
+        # # 5. Copy or Append Mainframe folder to analyzed directory
+        # mainframeCopyAppend_to_analyzed_from_csv(csv_file_path, os.path.join(logs_dir, f"mainframe_copy_append_log_{current_datetime}.log"))
 
-        # 6. Get applications long path
-        parent_folder = src_dir_analyze
-        if os.path.exists(parent_folder):
-            long_paths = find_long_paths(parent_folder)
-            if long_paths:
-                # Create the output csv file
-                long_path_csv_file = os.path.join(output_dir, f'Application_Long_Path_{current_datetime}.csv')
-                with open(long_path_csv_file, 'w', newline='') as csvfile:
-                    writer = csv.writer(csvfile)
-                    writer.writerow(['Application Name', 'Long Path'])
-                    for app_name, app_path in long_paths:
-                        writer.writerow([app_name, app_path])
-                print(f"Applications Long path saved to '{long_path_csv_file}'.\n")
-            else:
-                print("\n No paths exceeding the length limit found.\n")
-        else:
-            print("The specified parent folder does not exist.\n")
+        # # 6. Get applications long path
+        # parent_folder = src_dir_analyze
+        # if os.path.exists(parent_folder):
+            # long_paths = find_long_paths(parent_folder)
+            # if long_paths:
+                # # Create the output csv file
+                # long_path_csv_file = os.path.join(output_dir, f'Application_Long_Path_{current_datetime}.csv')
+                # with open(long_path_csv_file, 'w', newline='') as csvfile:
+                    # writer = csv.writer(csvfile)
+                    # writer.writerow(['Application Name', 'Long Path'])
+                    # for app_name, app_path in long_paths:
+                        # writer.writerow([app_name, app_path])
+                # print(f"Applications Long path saved to '{long_path_csv_file}'.\n")
+            # else:
+                # print("\n No paths exceeding the length limit found.\n")
+        # else:
+            # print("The specified parent folder does not exist.\n")
 
-        # 7. Trigger CAST Highlight onboarding for the source code
-        try:
-            HLScanAndOnboard.main()
-        except Exception as e:
-            logging.error(f'{e}')
+        # # 7. Trigger CAST Highlight onboarding for the source code
+        # try:
+            # HLScanAndOnboard.main()
+        # except Exception as e:
+            # logging.error(f'{e}')
     elif output_type == 10:
         # Step 1: Setup loggers
         rescan_logger = LoggerManager.get_logger("re_export_HL_existing_data_", log_dir=logs_dir)
