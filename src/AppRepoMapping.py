@@ -273,142 +273,131 @@ def create_application_folders(
 
     mapping_apps = mapping_df["Application"].dropna().unique()
 
+    log_path = r"F:\CAST\Tools\HLAutomationLog_MVP\logs.txt"
+
+    # Save all mapped applications first
+    with open(log_path, "w", encoding="utf-8") as f:
+        f.write(
+            f"Total unique mapped applications: "
+            f"{len(mapping_apps)}\n"
+        )
+        f.write("=" * 60 + "\n")
+
+        for app in mapping_apps:
+            f.write(f"{str(app).strip()}\n")
+
+        f.write("\n" + "=" * 60 + "\n")
+        f.write("APPLICATION PROCESSING LOG\n")
+
+    # ----------------------------------------------------
+    # Process applications
+    # ----------------------------------------------------
+
     for app in mapping_apps:
 
         original_app = str(app).strip()
         clean_app = clean_folder_name(original_app)
 
-        # ----------------------------------------------------
-        # Skip excluded applications
-        # ----------------------------------------------------
+        # Log application start
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(f"\nStarting application: {clean_app}\n")
 
-        if clean_app in excluded_apps:
-            logger.info(
-                f"Skipping excluded application: {clean_app}"
-            )
-            continue
+        try:
 
-        # ----------------------------------------------------
-        # Get repositories for this application from mapping sheet
-        # ----------------------------------------------------
+            # ----------------------------------------------------
+            # Skip excluded applications
+            # ----------------------------------------------------
 
-        mapping_repos = (
-            mapping_df[
-                mapping_df["Application"] == original_app
-            ]["Repository"]
-            .astype(str)
-            .str.strip()
-            .tolist()
-        )
-
-        # ----------------------------------------------------
-        # Application folder in MVP/NAS
-        # ----------------------------------------------------
-
-        app_folder = output_path / clean_app
-
-        # Create application folder if it doesn't exist
-        if not app_folder.exists():
-
-            app_folder.mkdir(parents=True)
-
-            logger.info(
-                f"Application folder '{clean_app}' created."
-            )
-
-        # ----------------------------------------------------
-        # Get repositories already present in MVP
-        # ----------------------------------------------------
-
-        output_repos = [
-            folder.name
-            for folder in app_folder.iterdir()
-            if folder.is_dir()
-        ]
-
-        # ----------------------------------------------------
-        # Compare repositories
-        # ----------------------------------------------------
-
-        repos_to_add = (
-            set(mapping_repos) - set(output_repos)
-        )
-
-        common_repos = (
-            set(mapping_repos) & set(output_repos)
-        )
-
-        repos_to_delete = (
-            set(output_repos) - set(mapping_repos)
-        )
-
-        logger.info(
-            f"\nApplication : {clean_app}"
-        )
-
-        logger.info(
-            f"Repos to Add    : {repos_to_add}"
-        )
-
-        logger.info(
-            f"Common Repos    : {common_repos}"
-        )
-
-        logger.info(
-            f"Repos to Delete : {repos_to_delete}"
-        )
-
-        # ----------------------------------------------------
-        # ADD
-        # ----------------------------------------------------
-
-        for repo in repos_to_add:
-
-            source_repo = Path(repo_folder) / repo
-
-            if source_repo.exists():
-
-                shutil.move(
-                    str(source_repo),
-                    str(app_folder)
+            if clean_app in excluded_apps:
+                logger.info(
+                    f"Skipping excluded application: {clean_app}"
                 )
+
+                with open(log_path, "a", encoding="utf-8") as f:
+                    f.write(
+                        f"Skipped application (excluded): "
+                        f"{clean_app}\n"
+                    )
+
+                continue
+
+            # ----------------------------------------------------
+            # Get repositories for this application from mapping sheet
+            # ----------------------------------------------------
+
+            mapping_repos = (
+                mapping_df[
+                    mapping_df["Application"] == original_app
+                ]["Repository"]
+                .astype(str)
+                .str.strip()
+                .tolist()
+            )
+
+            # ----------------------------------------------------
+            # Application folder in MVP/NAS
+            # ----------------------------------------------------
+
+            app_folder = output_path / clean_app
+
+            # Create application folder if it doesn't exist
+            if not app_folder.exists():
+
+                app_folder.mkdir(parents=True)
 
                 logger.info(
-                    f"[ADD] Repository '{repo}' "
-                    f"moved to '{clean_app}'."
+                    f"Application folder '{clean_app}' created."
                 )
 
-                summary_logger.info(
-                    f"{clean_app};{repo};Added"
-                )
+            # ----------------------------------------------------
+            # Get repositories already present in MVP
+            # ----------------------------------------------------
 
-            else:
+            output_repos = [
+                folder.name
+                for folder in app_folder.iterdir()
+                if folder.is_dir()
+            ]
 
-                logger.warning(
-                    f"[ADD] Repository '{repo}' "
-                    f"not found in extracted location."
-                )
+            # ----------------------------------------------------
+            # Compare repositories
+            # ----------------------------------------------------
 
-                summary_logger.info(
-                    f"{clean_app};{repo};Failed"
-                )
+            repos_to_add = (
+                set(mapping_repos) - set(output_repos)
+            )
 
-        # ----------------------------------------------------
-        # REPLACE / SKIP
-        # ----------------------------------------------------
+            common_repos = (
+                set(mapping_repos) & set(output_repos)
+            )
 
-        for repo in common_repos:
+            repos_to_delete = (
+                set(output_repos) - set(mapping_repos)
+            )
 
-            source_repo = Path(repo_folder) / repo
-            target_repo = app_folder / repo
+            logger.info(
+                f"\nApplication : {clean_app}"
+            )
 
-            # TODO:
-            # Replace this with your last refresh/date/hash comparison
-            repo_changed = False
+            logger.info(
+                f"Repos to Add    : {repos_to_add}"
+            )
 
-            if repo_changed:
+            logger.info(
+                f"Common Repos    : {common_repos}"
+            )
 
-                shutil.rmtree(target_repo)
+            logger.info(
+                f"Repos to Delete : {repos_to_delete}"
+            )
+
+            # ----------------------------------------------------
+            # ADD
+            # ----------------------------------------------------
+
+            for repo in repos_to_add:
+
+                source_repo = Path(repo_folder) / repo
 
                 if source_repo.exists():
 
@@ -417,41 +406,124 @@ def create_application_folders(
                         str(app_folder)
                     )
 
-                logger.info(
-                    f"[REPLACE] Repository '{repo}' replaced."
+                    logger.info(
+                        f"[ADD] Repository '{repo}' "
+                        f"moved to '{clean_app}'."
+                    )
+
+                    summary_logger.info(
+                        f"{clean_app};{repo};Added"
+                    )
+
+                else:
+
+                    logger.warning(
+                        f"[ADD] Repository '{repo}' "
+                        f"not found in extracted location."
+                    )
+
+                    summary_logger.info(
+                        f"{clean_app};{repo};Failed"
+                    )
+
+            # ----------------------------------------------------
+            # REPLACE / SKIP
+            # ----------------------------------------------------
+
+            repo_action_map = {}
+
+            for index, row in mapping_df.iterrows():
+                repo_name = str(row['Repository']).strip()
+                action = str(row['Action']).strip()
+
+                repo_action_map[repo_name] = action
+            for repo in common_repos:
+
+                source_repo = Path(repo_folder) / repo
+                target_repo = app_folder / repo
+
+                action = repo_action_map.get(repo, "").lower()
+
+                if action == "replaced":
+
+                    if source_repo.exists():
+
+                        shutil.rmtree(target_repo)
+
+                        shutil.move(
+                            str(source_repo),
+                            str(app_folder)
+                        )
+
+                        logger.info(
+                            f"[REPLACE] Repository '{repo}' replaced."
+                        )
+
+                        summary_logger.info(
+                            f"{clean_app};{repo};Replaced"
+                        )
+
+                    else:
+                        logger.warning(
+                            f"Source repository '{repo}' not found."
+                        )
+
+                        summary_logger.info(
+                            f"{clean_app};{repo};Failed"
+                        )
+
+                elif action == "skipped":
+
+                    logger.info(
+                        f"[SKIP] Repository '{repo}' unchanged."
+                    )
+
+                    summary_logger.info(
+                        f"{clean_app};{repo};Skipped"
+                    )
+
+            # ----------------------------------------------------
+            # DELETE
+            # ----------------------------------------------------
+
+            for repo in repos_to_delete:
+
+                target_repo = app_folder / repo
+
+                if target_repo.exists():
+
+                    shutil.rmtree(target_repo)
+
+                    logger.info(
+                        f"[DELETE] Repository '{repo}' "
+                        f"removed from '{clean_app}'."
+                    )
+
+                    summary_logger.info(
+                        f"{clean_app};{repo};Deleted"
+                    )
+
+            # ----------------------------------------------------
+            # Log application completion
+            # ----------------------------------------------------
+
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(f"Completed application: {clean_app}\n")
+
+        except Exception as e:
+
+            logger.exception(
+                f"Error processing application: {clean_app}"
+            )
+
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(
+                    f"ERROR processing application: {clean_app}\n"
                 )
+                f.write(f"Error details: {str(e)}\n")
 
-                summary_logger.info(
-                    f"{clean_app};{repo};Replaced"
-                )
+            summary_logger.info(
+                f"{clean_app};N/A;Application_Error"
+            )
 
-            else:
-
-                logger.info(
-                    f"[SKIP] Repository '{repo}' unchanged."
-                )
-
-                summary_logger.info(
-                    f"{clean_app};{repo};Skipped"
-                )
-
-        # ----------------------------------------------------
-        # DELETE
-        # ----------------------------------------------------
-
-        for repo in repos_to_delete:
-
-            target_repo = app_folder / repo
-
-            if target_repo.exists():
-
-                shutil.rmtree(target_repo)
-
-                logger.info(
-                    f"[DELETE] Repository '{repo}' "
-                    f"removed from '{clean_app}'."
-                )
-
-                summary_logger.info(
-                    f"{clean_app};{repo};Deleted"
-                )
+            continue
