@@ -18,59 +18,129 @@ import os
 import pandas as pd
 import logging
 import configparser
+
 def get_all_repo_metadata(org_name, access_token, output_file_path, log_file_path):
     start_time = datetime.datetime.now()
     log_messages = []
 
     try:
-        # Initialize an empty list to store all repositories
         all_repos = []
 
-        # Fetch repositories from GitHub API with pagination
         headers = {
             "Authorization": f"Bearer {access_token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28"
         }
+
         page_number = 1
+
+        # Fetch all repositories
         while True:
-            repo_url = f"https://api.github.com/orgs/{org_name}/repos?per_page=200&page={page_number}"
+            repo_url = (
+                f"https://api.github.com/orgs/{org_name}/repos"
+                f"?per_page=200&page={page_number}"
+            )
+
             response = requests.get(repo_url, headers=headers)
-            response.raise_for_status()  # Raise an exception for 4xx or 5xx status codes
-            # print (response.raise_for_status)
+            response.raise_for_status()
+
             repos = response.json()
-            if not repos:  # No more repositories on this page
+
+            if not repos:
                 break
+
             all_repos.extend(repos)
             page_number += 1
 
-        # Save repository metadata to JSON file
+        # Fetch latest commit date from each repository's default branch
+        for repo in all_repos:
+            repo_name = repo["name"]
+            owner = repo["owner"]["login"]
+            default_branch = repo.get("default_branch")
+
+            if not default_branch:
+                repo["pushed_at"] = None
+                log_messages.append(
+                    f"Default branch not found for repository: {repo_name}"
+                )
+                continue
+
+            branch_url = (
+                f"https://api.github.com/repos/{owner}/{repo_name}"
+                f"/branches/{requests.utils.quote(default_branch, safe='')}"
+            )
+
+            try:
+                branch_response = requests.get(
+                    branch_url,
+                    headers=headers
+                )
+                branch_response.raise_for_status()
+
+                branch_data = branch_response.json()
+
+                # Get latest commit date from default branch
+                commit_data = branch_data["commit"]["commit"]
+
+                latest_commit_date = (
+                    commit_data.get("author", {}).get("date")
+                    or commit_data.get("committer", {}).get("date")
+                )
+
+                # Update pushed_at with default branch's latest commit date
+                repo["pushed_at"] = latest_commit_date
+
+                print(
+                    f"{repo_name} | {default_branch} | "
+                    f"{latest_commit_date}"
+                )
+
+            except (requests.exceptions.RequestException, KeyError) as e:
+                repo["pushed_at"] = None
+
+                log_messages.append(
+                    f"Error fetching default branch date for "
+                    f"{repo_name}: {str(e)}"
+                )
+
+        # Save updated repository metadata
         with open(output_file_path, "w") as json_file:
             json.dump(all_repos, json_file, indent=4)
 
-        log_messages.append(f"Metadata for all repositories in organization {org_name} downloaded successfully.")
-        print(f"Metadata for all repositories in organization {org_name} downloaded successfully.")
+        log_messages.append(
+            f"Metadata for all repositories in organization "
+            f"{org_name} downloaded successfully."
+        )
+
+        print(
+            f"Metadata for all repositories in organization "
+            f"{org_name} downloaded successfully."
+        )
+
     except requests.exceptions.RequestException as e:
         log_messages.append(f"Error: {str(e)}")
-        if e.response.status_code==401:
+
+        if e.response is not None and e.response.status_code == 401:
             print('Bad credentials! Please check your "github_token" in config.properties file.')
-        elif e.response.status_code==404:
+        elif e.response is not None and e.response.status_code == 404:
             print('Bad Organization Name! Please check your "github_org_name" in config.properties file.')
         else:
             print(e)
+
         exit(0)
 
     end_time = datetime.datetime.now()
     total_time = end_time - start_time
 
-
-    # Log the start and end time, along with total time taken
+    # Log execution details
     with open(log_file_path, "a") as log_file:
         log_file.write(f"Start Time: {start_time}\n")
         log_file.write(f"End Time: {end_time}\n")
         log_file.write(f"Total Time Taken: {total_time}\n")
+
         for message in log_messages:
             log_file.write(message + "\n")
+
 
 def json_to_csv(json_filename, csv_filename):
     try:
